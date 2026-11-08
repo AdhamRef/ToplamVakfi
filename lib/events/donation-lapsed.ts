@@ -141,9 +141,9 @@ export async function runDonationLapsedReminders(
   summary.donorsScanned = lastByDonor.size;
   if (!lastByDonor.size) return summary;
 
-  // Donors with a live recurring subscription are already giving  never nag them.
+  // Fail closed if active-plan membership cannot be read: do not remind an active donor.
   const activeSubscribers = new Set(
-    (await prisma.subscription.findMany({ where: { status: "ACTIVE" }, select: { donorId: true } }).catch(() => [])).map((s) => s.donorId)
+    (await prisma.subscription.findMany({ where: { status: "ACTIVE" }, select: { donorId: true } })).map((s) => s.donorId)
   );
 
   const config = await resolveTriggerSendConfig();
@@ -221,9 +221,9 @@ export async function runDonationLapsedReminders(
     });
     const donorById = new Map(donors.map((d) => [d.id, d]));
 
+    // Fail closed if stop-communication preferences cannot be read.
     const profiles = await prisma.donorCommunicationProfile
-      .findMany({ where: { userId: { in: batchIds } }, select: { userId: true, whatsappOptIn: true, emailOptIn: true, smsOptIn: true, doNotContact: true } })
-      .catch(() => []);
+      .findMany({ where: { userId: { in: batchIds } }, select: { userId: true, emailOptIn: true, smsOptIn: true, doNotContact: true, consentSource: true } });
     const profileById = new Map(profiles.map((p) => [p.userId, p]));
 
     await attachLastDonationIds(batchIds, lastByDonor);
@@ -233,7 +233,8 @@ export async function runDonationLapsedReminders(
       const donor = donorById.get(donorId);
       if (!donor) { row.skipped += 1; summary.skipped += 1; bump(row.reasons, "DONOR_NOT_FOUND"); continue; }
 
-      // Re-engagement is marketing, not a receipt  consent is mandatory.
+      // Re-engagement is marketing. WhatsApp follows explicit STOP and the shared frequency limit;
+      // email and SMS continue to follow their channel preferences.
       const eligibility = donorChannelEligibility(
         { email: donor.email, phone: donor.phone, emailNotifications: donor.emailNotifications, smsNotifications: donor.smsNotifications },
         channel,
@@ -262,7 +263,7 @@ export async function runDonationLapsedReminders(
         // "your last gift of $X on <date>"  alongside {{user.*}} and {{totals.*}}.
         const ctx = await loadContextForDonation(donationId);
         if (!ctx) { row.skipped += 1; summary.skipped += 1; bump(row.reasons, "NO_CONTEXT"); continue; }
-        const locale = pickLocale({ recipientLang: ctx.user.preferredLang });
+        const locale = pickLocale({ override: ctx.donation?.locale, recipientLang: ctx.user.preferredLang });
         const result = await sendTriggerMessage(trigger, ctx, { event: "DONATION_LAPSED", locale, config, donationId, purpose: "MARKETING" });
         if (!result) { row.skipped += 1; summary.skipped += 1; bump(row.reasons, "TEMPLATE_MISSING"); continue; }
         if (result.outcome === "SENT") { row.sent += 1; summary.sent += 1; bump(row.reasons, "SENT"); }
