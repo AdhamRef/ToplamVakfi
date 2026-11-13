@@ -1,5 +1,7 @@
 "use client";
 
+import { trackedTemplateButtons } from "@/lib/communication/tracked-template-draft";
+import { templateButtonProblem } from "@/lib/communication/template-locale-media";
 import * as React from "react";
 import axios from "axios";
 import { toast } from "react-hot-toast";
@@ -28,6 +30,7 @@ import {
   Phone,
   Reply,
 } from "lucide-react";
+import { localizeDonationFailureDraft } from "@/lib/templates/localize-donation-failure-link";
 import { mergeText } from "@/lib/templates/variables";
 import { SAMPLE_TEMPLATE_CONTEXT } from "@/lib/templates/sample-context";
 import { SUPPORTED_LOCALES, LOCALE_LABELS, DEFAULT_LOCALE, type SupportedLocale } from "@/lib/locales";
@@ -35,8 +38,11 @@ import { TemplateDialogShell, LocaleStrip, FieldLabel } from "./TemplateDialogSh
 import { VariablePicker } from "./VariablePicker";
 import { cn } from "@/lib/utils";
 import { dt, dtx } from "@/lib/dashboard/i18n";
+import { isWhatsappUnsubscribeQuickReply, whatsappUnsubscribeCopy } from "@/lib/communication/whatsapp-template-unsubscribe";
+import type { TemplateKind } from "@/lib/communication/template-kind";
 
 interface Props {
+  initialKind: TemplateKind;
   id: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -55,6 +61,7 @@ type StudioButton = {
 };
 
 type LocaleDraft = {
+  header?: HeaderDraft;
   body: string;
   headerText: string;
   footerText: string;
@@ -98,6 +105,25 @@ interface ApiTemplate {
 }
 
 const emptyLocale = (): LocaleDraft => ({ body: "", headerText: "", footerText: "", buttons: [] });
+
+function addMarketingUnsubscribe(draft: LocaleDraft, locale: SupportedLocale): LocaleDraft {
+  const copy = whatsappUnsubscribeCopy(locale);
+  const buttons = draft.buttons.map((button) =>
+    button.type === "QUICK_REPLY" && isWhatsappUnsubscribeQuickReply(button.text)
+      ? { ...button, text: copy.button }
+      : button,
+  );
+  const hasButton = buttons.some(
+    (button) => button.type === "QUICK_REPLY" && isWhatsappUnsubscribeQuickReply(button.text),
+  );
+  const arabicDefaultFooter = whatsappUnsubscribeCopy(DEFAULT_LOCALE).footer;
+  const footerText = draft.footerText.trim();
+  return {
+    ...draft,
+    footerText: !footerText || footerText === arabicDefaultFooter ? copy.footer : footerText,
+    buttons: hasButton ? buttons : [...buttons, { type: "QUICK_REPLY", text: copy.button }],
+  };
+}
 const defaultAuth = (): AuthenticationDraft => ({
   addSecurityRecommendation: true,
   codeExpirationMinutes: 10,
@@ -168,6 +194,32 @@ function formatMegabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 1 : 2)} MB`;
 }
 
+function formatUploadErrorValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.message;
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const nested = [record.message, record.error_user_msg, record.error_user_title, record.type, record.code]
+      .filter((item) => typeof item === "string" || typeof item === "number")
+      .map(String);
+    if (nested.length) return nested.join(" — ");
+    try { return JSON.stringify(value); } catch { return "تعذر قراءة تفاصيل الخطأ"; }
+  }
+  return value == null ? "" : String(value);
+}
+
+function normalizeMediaMime(file: File, type: HeaderType): string {
+  const mime = file.type.trim().toLowerCase();
+  if (type === "DOCUMENT" && (mime === "application/pdf" || mime === "application/x-pdf" || ((!mime || mime === "application/octet-stream") && /\.pdf$/i.test(file.name)))) return "application/pdf";
+  if (type === "IMAGE" && (mime === "image/jpeg" || mime === "image/jpg" || mime === "image/png" || mime === "")) {
+    const ext = file.name.toLowerCase().split(".").pop();
+    if (mime && mime !== "image/jpg") return mime;
+    return ext === "png" ? "image/png" : "image/jpeg";
+  }
+  if (type === "VIDEO" && (mime === "video/mp4" || mime === "")) return "video/mp4";
+  return mime;
+}
+
 async function inspectMediaFile(file: File, type: HeaderType): Promise<MediaInfo> {
   if (type === "IMAGE") {
     const url = URL.createObjectURL(file);
@@ -232,44 +284,55 @@ function mediaAccept(type: HeaderType): string | undefined {
   return undefined;
 }
 
-export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) {
+export function WhatsappTemplateEditorDialog({ initialKind, id, open, onOpenChange }: Props) {
   const [name, setName] = React.useState("");
   const [workingId, setWorkingId] = React.useState<string | null>(id);
-  const [category, setCategory] = React.useState<Category>("UTILITY");
-  const [header, setHeader] = React.useState<HeaderDraft>({ type: "NONE" });
+  const [category, setCategory] = React.useState<Category>(initialKind === "CAMPAIGN" ? "MARKETING" : "UTILITY");
+  const [rootHeader, setRootHeader] = React.useState<HeaderDraft>({ type: "NONE" });
   const [locales, setLocales] = React.useState<Partial<Record<SupportedLocale, LocaleDraft>>>({});
   const [authentication, setAuthentication] = React.useState<AuthenticationDraft>(defaultAuth());
   const [activeLocale, setActiveLocale] = React.useState<SupportedLocale>(DEFAULT_LOCALE);
   const [submittedLocales, setSubmittedLocales] = React.useState<Set<SupportedLocale>>(new Set());
   const [providerCategoriesByLocale, setProviderCategoriesByLocale] = React.useState<Record<string, string[]>>({});
   const [loading, setLoading] = React.useState(false);
+  const [publishError,setPublishError]=React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [uploadingSample, setUploadingSample] = React.useState(false);
-  const [mediaPreview, setMediaPreview] = React.useState<string | null>(null);
+  const [uploadError, setUploadError] = React.useState("");
+  const [loadedTemplate, setLoadedTemplate] = React.useState<ApiTemplate | null>(null);
   const [mediaInfo, setMediaInfo] = React.useState<MediaInfo | null>(null);
   const [insertTarget, setInsertTarget] = React.useState<"body" | "header">("body");
   const bodyRef = React.useRef<HTMLTextAreaElement>(null);
+  const nameRef = React.useRef<HTMLInputElement>(null);
   const headerRef = React.useRef<HTMLInputElement>(null);
 
   const current = locales[activeLocale] ?? emptyLocale();
+  const header = activeLocale === DEFAULT_LOCALE ? rootHeader : current.header ?? rootHeader;
+  const mediaPreview = header.mediaUrl ?? null;
+  const setHeader = (update: React.SetStateAction<HeaderDraft>) => {
+    const next = typeof update === "function" ? update(header) : update;
+    if (activeLocale === DEFAULT_LOCALE) setRootHeader(next);
+    else setLocales(previous => ({...previous,[activeLocale]: {...(previous[activeLocale] ?? emptyLocale()),header:next}}));
+  };
+  React.useEffect(() => { setMediaInfo(null); }, [activeLocale]);
 
   React.useEffect(() => {
     if (!open) return;
+    setPublishError("");
     setWorkingId(id);
-    setMediaPreview(null);
+    setLoadedTemplate(null);
     setMediaInfo(null);
     if (!id) {
       setName("");
-      setCategory("UTILITY");
-      setHeader({ type: "NONE" });
-      setLocales({
-        [DEFAULT_LOCALE]: {
-          body: "مرحباً {{user.name}}، شكراً لتبرّعك!",
-          headerText: "",
-          footerText: "",
-          buttons: [],
-        },
-      });
+      setCategory(initialKind === "CAMPAIGN" ? "MARKETING" : "UTILITY");
+      setRootHeader({ type: "NONE" });
+      const draft: LocaleDraft = {
+        body: "مرحباً {{user.name}}، شكراً لتبرّعك!",
+        headerText: "",
+        footerText: "",
+        buttons: [],
+      };
+      setLocales({ [DEFAULT_LOCALE]: initialKind === "CAMPAIGN" ? addMarketingUnsubscribe(draft, DEFAULT_LOCALE) : draft });
       setAuthentication(defaultAuth());
       setSubmittedLocales(new Set());
       setProviderCategoriesByLocale({});
@@ -282,9 +345,10 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
       .get(`/api/templates/whatsapp/${id}`)
       .then((res) => {
         const template = res.data?.template as ApiTemplate;
+        setLoadedTemplate(template);
         setName(template?.name ?? "");
         setCategory(template?.category === "MARKETING" || template?.category === "AUTHENTICATION" ? template.category : "UTILITY");
-        setHeader({
+        setRootHeader({
           type: (template?.header?.type as HeaderType) ?? "NONE",
           exampleHandle: template?.header?.exampleHandle ?? null,
           mediaUrl: template?.header?.mediaUrl ?? null,
@@ -307,6 +371,7 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
           for (const [locale, value] of Object.entries(template.translations)) {
             if (!SUPPORTED_LOCALES.includes(locale as SupportedLocale) || locale === DEFAULT_LOCALE || !value?.body) continue;
             next[locale as SupportedLocale] = {
+              header: value.header,
               body: value.body ?? "",
               headerText: value.headerText ?? arabic.headerText,
               footerText: value.footerText ?? arabic.footerText,
@@ -314,18 +379,58 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
             };
           }
         }
-        setLocales(next);
+        const nextSubmittedLocales = new Set(
+          (template?.submittedLocales ?? []).filter((locale): locale is SupportedLocale =>
+            SUPPORTED_LOCALES.includes(locale as SupportedLocale),
+          ),
+        );
+        const preparedLocales = template?.category === "MARKETING"
+          ? Object.fromEntries(Object.entries(next).map(([locale, draft]) => [
+              locale,
+              draft && !nextSubmittedLocales.has(locale as SupportedLocale)
+                ? addMarketingUnsubscribe(draft, locale as SupportedLocale)
+                : draft,
+            ])) as Partial<Record<SupportedLocale, LocaleDraft>>
+          : next;
+        setLocales(preparedLocales);
         setAuthentication({ ...defaultAuth(), ...(template?.authentication ?? {}) });
-        setSubmittedLocales(new Set((template?.submittedLocales ?? []).filter((locale): locale is SupportedLocale => SUPPORTED_LOCALES.includes(locale as SupportedLocale))));
+        setSubmittedLocales(nextSubmittedLocales);
         setActiveLocale(DEFAULT_LOCALE);
       })
       .catch(() => toast.error(dt("فشل تحميل القالب")))
       .finally(() => setLoading(false));
-  }, [id, open]);
+  }, [id, initialKind, open]);
 
-  React.useEffect(() => () => {
-    if (mediaPreview?.startsWith("blob:")) URL.revokeObjectURL(mediaPreview);
-  }, [mediaPreview]);
+
+
+  const changeCategory = (next: Category) => {
+    const previousCategory = category;
+    setCategory(next);
+    if (next === "MARKETING") {
+      setLocales((previous) => Object.fromEntries(
+        Object.entries(previous).map(([locale, draft]) => [
+          locale,
+          draft && !submittedLocales.has(locale as SupportedLocale)
+            ? addMarketingUnsubscribe(draft, locale as SupportedLocale)
+            : draft,
+        ]),
+      ) as Partial<Record<SupportedLocale, LocaleDraft>>);
+    } else if (previousCategory === "MARKETING") {
+      setLocales((previous) => Object.fromEntries(
+        Object.entries(previous).map(([locale, draft]) => {
+          if (!draft || submittedLocales.has(locale as SupportedLocale)) return [locale, draft];
+          const copy = whatsappUnsubscribeCopy(locale);
+          return [locale, {
+            ...draft,
+            footerText: draft.footerText === copy.footer ? "" : draft.footerText,
+            buttons: draft.buttons.filter(
+              (button) => !(button.type === "QUICK_REPLY" && isWhatsappUnsubscribeQuickReply(button.text)),
+            ),
+          }];
+        }),
+      ) as Partial<Record<SupportedLocale, LocaleDraft>>);
+    }
+  };
 
   const setCurrent = React.useCallback((patch: Partial<LocaleDraft>) => {
     setLocales((previous) => ({
@@ -335,15 +440,23 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
   }, [activeLocale]);
 
   const enableLocale = (locale: SupportedLocale) => {
+    if (uploadingSample || saving) return;
     setLocales((previous) => {
       if (previous[locale]) return previous;
       const source = previous[DEFAULT_LOCALE] ?? emptyLocale();
-      return { ...previous, [locale]: { ...source, buttons: cloneButtons(source.buttons) } };
+      const cloned = { ...source, buttons: cloneButtons(source.buttons) };
+      return {
+        ...previous,
+        [locale]: category === "MARKETING" && !submittedLocales.has(locale)
+          ? addMarketingUnsubscribe(cloned, locale)
+          : cloned,
+      };
     });
     setActiveLocale(locale);
   };
 
   const removeLocale = (locale: SupportedLocale) => {
+    if (uploadingSample || saving) return;
     if (locale === DEFAULT_LOCALE || submittedLocales.has(locale)) {
       if (submittedLocales.has(locale)) toast.error(dt("هذه اللغة أُرسلت بالفعل إلى Meta ولا يمكن حذفها من القالب."));
       return;
@@ -357,11 +470,13 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
   };
 
   const uploadSample = async (file: File) => {
+    setUploadError("");
     const type = header.type;
     if (type !== "IMAGE" && type !== "VIDEO" && type !== "DOCUMENT") return;
 
     const spec = MEDIA_SPECS[type];
-    if (!spec.accept.includes(file.type as never)) {
+    const mediaMime = normalizeMediaMime(file, type);
+    if (!spec.accept.includes(mediaMime as never)) {
       toast.error(dt("الصيغة غير مدعومة. المطلوب: {0}", [spec.formats]));
       return;
     }
@@ -382,6 +497,7 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
         timestamp: number;
         folder: string;
         signature: string;
+        publicId?: string;
       };
 
       const direct = new FormData();
@@ -390,6 +506,7 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
       direct.set("timestamp", String(signed.timestamp));
       direct.set("folder", signed.folder);
       direct.set("signature", signed.signature);
+      if (signed.publicId) direct.set("public_id", signed.publicId);
 
       const cloud = await axios.post(signed.uploadUrl, direct);
       const publicUrl = cloud.data?.secure_url as string | undefined;
@@ -400,22 +517,20 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
         url: publicUrl,
         publicId,
         name: file.name,
-        type: file.type,
+        type: mediaMime,
         size: file.size,
       });
 
       const handle = response.data?.handle as string | undefined;
       if (!handle) throw new Error("missing Meta media handle");
 
-      if (mediaPreview?.startsWith("blob:")) URL.revokeObjectURL(mediaPreview);
-      setMediaPreview(URL.createObjectURL(file));
       setHeader((previous) => ({
         ...previous,
         exampleHandle: handle,
         mediaUrl: publicUrl,
         mediaPublicId: publicId,
         fileName: file.name,
-        mimeType: file.type,
+        mimeType: mediaMime,
       }));
 
       if (inspected.ratioOk === false) {
@@ -424,8 +539,14 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
         toast.success(dt("تم رفع الوسائط والتحقق منها وإرسال العينة إلى Meta."));
       }
     } catch (error) {
-      const detail = (error as { response?: { data?: { error?: string; detail?: string } } }).response?.data;
-      toast.error([detail?.error, detail?.detail].filter(Boolean).join(" — ") || dt("فشل رفع عينة الوسائط إلى Meta"));
+      const responseData = (error as { response?: { data?: unknown; status?: number } }).response?.data;
+      const detail = responseData && typeof responseData === "object" ? responseData as Record<string, unknown> : undefined;
+      const parts = [detail?.error, detail?.reason, detail?.detail, formatUploadErrorValue(responseData)]
+        .map(formatUploadErrorValue)
+        .filter(Boolean);
+      const message = Array.from(new Set(parts)).join(" — ") || dt("فشل رفع عينة الوسائط إلى Meta");
+      setUploadError(message);
+      toast.error(message);
     } finally {
       setUploadingSample(false);
     }
@@ -472,6 +593,8 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
 
   const addButton = (type: ButtonType) => {
     if (submittedLocales.has(activeLocale)) return;
+    const buttonProblem=templateButtonProblem([...current.buttons,{type}]);
+    if(buttonProblem){setPublishError(buttonProblem);return;}
     if (current.buttons.length >= 10) {
       toast.error(dt("الحد الأقصى 10 أزرار"));
       return;
@@ -501,17 +624,37 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
   };
 
   const save = async () => {
+    setPublishError("");
+    const invalidButtons=Object.entries(locales).find(([locale,draft])=>!submittedLocales.has(locale as SupportedLocale)&&templateButtonProblem(draft?.buttons ?? []));
+    if(invalidButtons){setPublishError(`${LOCALE_LABELS[invalidButtons[0] as SupportedLocale]}: ${templateButtonProblem(invalidButtons[1]?.buttons ?? [])}`);return;}
     const arabic = locales[DEFAULT_LOCALE] ?? emptyLocale();
-    if (!name.trim()) return void toast.error(dt("اسم القالب مطلوب"));
+    if (category === "MARKETING") {
+      const missingOptOut = Object.entries(locales).find(([locale, draft]) =>
+        !submittedLocales.has(locale as SupportedLocale) &&
+        !draft?.buttons.some((button) => button.type === "QUICK_REPLY" && isWhatsappUnsubscribeQuickReply(button.text)),
+      );
+      if (missingOptOut) {
+        setPublishError(dt("يجب أن يحتوي كل قالب تسويقي جديد على زر واضح لإيقاف الرسائل."));
+        return;
+      }
+    }
+    if (!name.trim()) {
+      setPublishError(dt("اسم القالب مطلوب"));
+      nameRef.current?.focus();
+      return;
+    }
     if (!/^[a-z][a-z0-9_]{0,119}$/.test(name)) return void toast.error(dt("اسم Meta يجب أن يبدأ بحرف ويحتوي حروفًا إنجليزية صغيرة وأرقامًا وشرطة سفلية فقط"));
     if (category !== "AUTHENTICATION" && !arabic.body.trim()) return void toast.error(dt("نص القالب بالعربية مطلوب"));
-    if (category !== "AUTHENTICATION" && ["IMAGE", "VIDEO", "DOCUMENT"].includes(header.type) && !header.exampleHandle) {
+    if (category !== "AUTHENTICATION" && Object.entries(locales).some(([locale,draft]) => { if (submittedLocales.has(locale as SupportedLocale)) return false; const h = locale === DEFAULT_LOCALE ? rootHeader : draft?.header ?? rootHeader; return ["IMAGE", "VIDEO", "DOCUMENT"].includes(h.type) && !h.exampleHandle; })) {
       return void toast.error(dt("ارفع عينة الوسائط إلى Meta أولًا"));
     }
     if (category === "AUTHENTICATION" && authentication.otpType === "ONE_TAP" && (!authentication.packageName || !authentication.signatureHash)) {
       return void toast.error(dt("One Tap يحتاج Package Name وSignature Hash"));
     }
 
+    if (category !== "AUTHENTICATION" && Object.entries(locales).some(([locale,draft]) => !submittedLocales.has(locale as SupportedLocale) && !draft?.body.trim())) {
+      return void toast.error(dt("أكمل نص كل لغة مضافة قبل الحفظ"));
+    }
     setSaving(true);
     try {
       const translations: Record<string, LocaleDraft> = {};
@@ -519,25 +662,34 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
         if (locale === DEFAULT_LOCALE) continue;
         const draft = locales[locale];
         if (!draft) continue;
+        if (submittedLocales.has(locale) && loadedTemplate?.translations?.[locale]) {
+          translations[locale] = loadedTemplate.translations[locale] as LocaleDraft;
+          continue;
+        }
         translations[locale] = category === "AUTHENTICATION"
           ? { ...draft, body: "Authentication code" }
           : draft;
       }
 
-      const payload = {
+      const payload: Record<string, unknown> = {
         name,
-        body: category === "AUTHENTICATION" ? "Authentication code" : arabic.body.trim(),
+        kind: initialKind,
+        body: submittedLocales.has(DEFAULT_LOCALE) && loadedTemplate ? loadedTemplate.body : category === "AUTHENTICATION" ? "Authentication code" : arabic.body.trim(),
         translations: Object.keys(translations).length ? translations : null,
         metaCategory: category,
-        header: {
-          ...header,
-          text: header.type === "TEXT" ? arabic.headerText.trim() : null,
+        header: submittedLocales.has(DEFAULT_LOCALE) && loadedTemplate ? loadedTemplate.header : {
+          ...rootHeader,
+          text: rootHeader.type === "TEXT" ? arabic.headerText.trim() : null,
         },
-        footerText: category === "AUTHENTICATION" ? null : arabic.footerText.trim() || null,
-        buttons: category === "AUTHENTICATION" ? [] : arabic.buttons,
-        authentication: category === "AUTHENTICATION" ? authentication : null,
+        footerText: submittedLocales.has(DEFAULT_LOCALE) && loadedTemplate ? loadedTemplate.footerText : category === "AUTHENTICATION" ? null : arabic.footerText.trim() || null,
+        buttons: submittedLocales.has(DEFAULT_LOCALE) && loadedTemplate ? loadedTemplate.buttons : category === "AUTHENTICATION" ? [] : arabic.buttons,
+        authentication: submittedLocales.has(DEFAULT_LOCALE) && loadedTemplate ? loadedTemplate.authentication : category === "AUTHENTICATION" ? authentication : null,
       };
 
+      // Submitted Arabic is immutable; do not rewrite its nullable/default fields while adding a language.
+      if (workingId && submittedLocales.has(DEFAULT_LOCALE)) {
+        for (const field of ["body","header","footerText","buttons","authentication"]) delete payload[field];
+      }
       const response = workingId
         ? await axios.patch(`/api/templates/whatsapp/${workingId}`, payload)
         : await axios.post("/api/templates/whatsapp", payload);
@@ -561,22 +713,123 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
       }
       onOpenChange(false);
     } catch (error) {
-      const data = (error as {
+      const failure = error as {
         response?: {
+          status?: number;
           data?: {
             error?: string;
+            code?: string;
+            existingId?: string;
             saved?: boolean;
             template?: { id?: string };
             publish?: { errors?: Array<{ reason?: string; detail?: string }> };
-          };
+          } | string;
         };
-      }).response?.data;
-      if (data?.saved && data.template?.id) setWorkingId(data.template.id);
+      };
+      const status = failure.response?.status;
+      const rawData = failure.response?.data;
+      const data = rawData && typeof rawData === "object" ? rawData : undefined;
+      const attachTemplate = async (id: string) => {
+        setWorkingId(id);
+        const fresh = await axios.get(`/api/templates/whatsapp/${id}`).catch(() => null);
+        if (fresh?.data?.template) {
+          const persisted = fresh.data.template as ApiTemplate;
+          setLoadedTemplate(persisted);
+          setSubmittedLocales(new Set((persisted.submittedLocales ?? []).filter((locale): locale is SupportedLocale => SUPPORTED_LOCALES.includes(locale as SupportedLocale))));
+        }
+      };
+      if (status === 409 && data?.code === "WHATSAPP_TEMPLATE_NAME_EXISTS" && data.existingId) {
+        await attachTemplate(data.existingId);
+        setPublishError("");
+        toast.success(dt("القالب محفوظ بالفعل، وفتحناه هنا. راجع حالته في Meta قبل أي تعديل."));
+        return;
+      }
+      // The proxy can cut a slow Meta publish (502/503/504 without an app response) while the
+      // server still finishes the save. Never report that as a failure, and never let the next
+      // click create the same template again.
+      const lostResponse = !failure.response || ([502, 503, 504].includes(status ?? 0) && !data);
+      if (lostResponse) {
+        if (workingId) {
+          await attachTemplate(workingId);
+          const message = dt("انقطع الاتصال قبل تأكيد الحفظ. أعدنا تحميل القالب؛ راجع حالته قبل إعادة المحاولة.");
+          setPublishError(message);
+          toast.error(message);
+          return;
+        }
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          if (attempt) await new Promise((resolve) => setTimeout(resolve, 4000));
+          const list = await axios.get("/api/templates/whatsapp").catch(() => null);
+          const match = (list?.data?.templates as Array<{ id: string; name: string }> | undefined)?.find((row) => row.name === name);
+          if (match) {
+            await attachTemplate(match.id);
+            setPublishError("");
+            toast.success(dt("تم حفظ القالب، لكن رد Meta استغرق وقتًا أطول. راجع حالة كل لغة في قائمة القوالب."));
+            onOpenChange(false);
+            return;
+          }
+        }
+        const message = dt("تعذّر تأكيد الحفظ بسبب انقطاع الاتصال. تحقّق من قائمة القوالب قبل إعادة المحاولة حتى لا يتكرر الإرسال.");
+        setPublishError(message);
+        toast.error(message);
+        return;
+      }
+      if (data?.saved && data.template?.id) {
+        setWorkingId(data.template.id);
+        // Partial publication can freeze some languages even when the overall request failed.
+        const fresh = await axios.get(`/api/templates/whatsapp/${data.template.id}`).catch(() => null);
+        if (fresh?.data?.template) {
+          const persisted = fresh.data.template as ApiTemplate;
+          setLoadedTemplate(persisted);
+          setSubmittedLocales(new Set((persisted.submittedLocales ?? []).filter((locale):locale is SupportedLocale => SUPPORTED_LOCALES.includes(locale as SupportedLocale))));
+        }
+      }
       const provider = data?.publish?.errors?.[0];
-      toast.error([data?.error, provider?.reason, provider?.detail].filter(Boolean).join(" — ") || dt("فشل حفظ القالب"));
+      const problem=[data?.error,provider?.reason,provider?.detail].filter(Boolean).join(" — ") || dt("فشل حفظ القالب");
+      setPublishError(problem);
+      toast.error(problem);
     } finally {
       setSaving(false);
     }
+  };
+
+  const incorrectFailureLocales = Object.entries(locales)
+    .filter(([locale, draft]) => draft && JSON.stringify(localizeDonationFailureDraft(draft, locale)) !== JSON.stringify(draft))
+    .map(([locale]) => locale);
+  const createLocalizedCopy = () => {
+    setLocales((previous) => Object.fromEntries(Object.entries(previous).map(([locale, draft]) => [
+      locale, draft ? localizeDonationFailureDraft(draft, locale) : draft,
+    ])) as Partial<Record<SupportedLocale, LocaleDraft>>);
+    setWorkingId(null);
+    setLoadedTemplate(null);
+    setSubmittedLocales(new Set());
+    setProviderCategoriesByLocale({});
+    setName((previous) => previous.replace(/_links_v2$/, "").slice(0, 110) + "_links_v2");
+    setPublishError("");
+    toast.success(dt("أُعدت نسخة بروابط اللغات الصحيحة للمراجعة. لم تُرسل إلى Meta بعد."));
+  };
+
+  const createTrackedCopy = () => {
+    let prepared = 0;
+    let unchanged = 0;
+    const next = Object.fromEntries(Object.entries(locales).map(([locale, draft]) => {
+      if (!draft) return [locale, draft];
+      const tracked = trackedTemplateButtons(draft.buttons, locale);
+      prepared += tracked.prepared;
+      unchanged += tracked.unchanged;
+      return [locale, addMarketingUnsubscribe({ ...draft, buttons: tracked.buttons }, locale as SupportedLocale)];
+    })) as Partial<Record<SupportedLocale, LocaleDraft>>;
+    if (!prepared) {
+      toast.error(dt("أضف زر رابط لصفحة تبرع على الموقع أولًا؛ لم يتم تغيير القالب."));
+      return;
+    }
+    setLocales(next);
+    setWorkingId(null);
+    setLoadedTemplate(null);
+    setSubmittedLocales(new Set());
+    setProviderCategoriesByLocale({});
+    setName(previous => previous.replace(/_tracked_[a-z0-9]+$/, "").slice(0, 96) + "_tracked_" + Date.now().toString(36));
+    setPublishError("");
+    toast.success(dt("أُعدت نسخة مستقلة للمراجعة: {0} رابط تبرع بتتبع الحملة، و{1} رابط بقي كما هو. لم تُحفظ أو تُرسل إلى Meta بعد.", [prepared, unchanged]));
   };
 
   const previewBody = React.useMemo(
@@ -593,14 +846,14 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
   return (
     <TemplateDialogShell
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={value => { if (!saving && !uploadingSample) onOpenChange(value); }}
       title={id ? dt("استوديو قالب واتساب") : dt("إنشاء قالب واتساب")}
       subtitle={dt("منشئ متوافق مع Meta: يبني القالب، يرفع عينة الوسائط، وينشر تلقائيًا إلى كل WABA نشط مرتبط.")}
       icon={<MessageCircle className="h-4 w-4" />}
       accent="whatsapp"
       size="full"
       loading={loading}
-      onCancel={() => onOpenChange(false)}
+      onCancel={() => { if (!saving && !uploadingSample) onOpenChange(false); }}
       onSave={save}
       saving={saving}
       saveDisabled={uploadingSample}
@@ -610,14 +863,37 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
           accent="whatsapp"
           enabled={(locale) => Boolean(locales[locale])}
           activeLocale={activeLocale}
-          onSelect={setActiveLocale}
+          onSelect={(locale) => { if (!uploadingSample && !saving) setActiveLocale(locale); }}
           onEnable={enableLocale}
           onRemove={removeLocale}
           locked={(locale) => submittedLocales.has(locale)}
         />
       }
     >
+      {publishError ? <p role="alert" className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-7 text-red-800">{publishError}</p> : null}
       <div className="space-y-5">
+        {initialKind === "CAMPAIGN" && category === "MARKETING" ? (
+          <section aria-label={dt("قياس إيرادات الحملات")} className="space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-7 text-blue-950">
+            <p>{dt("جهّز نسخة مستقلة بأزرار تبرع تحمل معرّف كل حملة تلقائيًا. تبقى النسخة الأصلية والحملات السابقة كما هي. راجع كل لغة ثم احفظ النسخة وأرسلها إلى Meta للاعتماد قبل اختيارها في حملة جديدة.")}</p>
+            <Button type="button" variant="outline" disabled={loading || saving || uploadingSample} onClick={createTrackedCopy} className="h-auto whitespace-normal text-start">
+              <Link2 className="me-2 h-4 w-4 shrink-0" />{dt("إعداد نسخة بتتبع إيرادات الحملات")}
+            </Button>
+          </section>
+        ) : null}
+        {incorrectFailureLocales.length > 0 && submittedLocales.size > 0 ? (
+          <section role="alert" className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+            <p>{dt("روابط إعادة محاولة التبرع لا تطابق لغة بعض النسخ المعتمدة. يلزم اعتماد نسخة مصححة لدى Meta.")}</p>
+            <p dir="ltr">{incorrectFailureLocales.join(" · ")}</p>
+            <Button type="button" variant="outline" disabled={saving || uploadingSample} onClick={createLocalizedCopy}>
+              {dt("إنشاء نسخة بروابط مصححة للمراجعة")}
+            </Button>
+          </section>
+        ) : null}
+        {category === "MARKETING" && id && submittedLocales.size > 0 ? (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-900">
+            {dt("القوالب التسويقية المعتمدة سابقًا لا يتغير محتواها. أنشئ قالبًا جديدًا وأرسله إلى Meta لاعتماد زر إيقاف الرسائل.")}
+          </p>
+        ) : null}
         <section className="overflow-hidden rounded-xl border border-border bg-white">
           <div className="grid grid-cols-1 md:grid-cols-3">
             {CATEGORY_OPTIONS.map((option) => (
@@ -625,7 +901,7 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
                 key={option.value}
                 type="button"
                 disabled={submittedLocales.size > 0}
-                onClick={() => setCategory(option.value)}
+                onClick={() => changeCategory(option.value)}
                 className={cn(
                   "flex items-center justify-center gap-2 border-b p-3 text-sm transition-colors md:border-b-0 md:border-e",
                   category === option.value
@@ -664,6 +940,8 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
           <div className="space-y-1.5">
             <FieldLabel hint={dt("اسم Provider ثابت بعد الإرسال")}>{dt("اسم القالب")}</FieldLabel>
             <Input
+              ref={nameRef}
+              aria-label={dt("اسم القالب")}
               value={name}
               onChange={(event) => setName(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))}
               placeholder="donation_success"
@@ -759,18 +1037,19 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
                 </div>
 
                 <div className="space-y-2">
-                  <FieldLabel hint={dt("اختياري")}>Header</FieldLabel>
+                  <FieldLabel hint={dt("اختياري · خاص باللغة الحالية")}>{dt("رأس الرسالة والوسائط")}</FieldLabel>
                   <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
                     {HEADER_OPTIONS.map((option) => (
                       <button
                         key={option.value}
                         type="button"
-                        disabled={submittedLocales.size > 0}
+                        disabled={uploadingSample || submittedLocales.has(activeLocale)}
                         onClick={() => {
+                          setUploadError("");
                           setHeader((previous) => ({
                             ...previous,
                             type: option.value,
-                            ...(option.value === "NONE"
+                            ...(option.value !== previous.type
                               ? { exampleHandle: null, mediaUrl: null, mediaPublicId: null, fileName: null, mimeType: null }
                               : {}),
                           }));
@@ -817,6 +1096,7 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
                         </div>
 
                         <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4">
+                          {uploadError ? <p role="alert" className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-800">{uploadError}</p> : null}
                           <label className="flex cursor-pointer items-center justify-center gap-2 text-sm text-slate-600">
                             {uploadingSample ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
                             {header.exampleHandle ? dt("تم رفع العينة: {0}", [header.fileName ?? dt("ملف")]) : dt("ارفع عينة إلى Meta")}
@@ -824,7 +1104,7 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
                               type="file"
                               className="hidden"
                               accept={mediaAccept(header.type)}
-                              disabled={uploadingSample || submittedLocales.size > 0}
+                              disabled={uploadingSample || submittedLocales.has(activeLocale)}
                               onChange={(event) => {
                                 const file = event.target.files?.[0];
                                 if (file) void uploadSample(file);
@@ -855,9 +1135,9 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
 
                   {header.type === "LOCATION" && (
                     <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-                      <Input disabled={submittedLocales.size > 0} placeholder="Latitude" type="number" value={header.latitude ?? ""} onChange={(e) => setHeader((p) => ({ ...p, latitude: e.target.value ? Number(e.target.value) : null }))} />
-                      <Input disabled={submittedLocales.size > 0} placeholder="Longitude" type="number" value={header.longitude ?? ""} onChange={(e) => setHeader((p) => ({ ...p, longitude: e.target.value ? Number(e.target.value) : null }))} />
-                      <Input disabled={submittedLocales.size > 0} placeholder={dt("العنوان للمعاينة")} value={header.address ?? ""} onChange={(e) => setHeader((p) => ({ ...p, address: e.target.value }))} />
+                      <Input disabled={submittedLocales.has(activeLocale)} placeholder="Latitude" type="number" value={header.latitude ?? ""} onChange={(e) => setHeader((p) => ({ ...p, latitude: e.target.value ? Number(e.target.value) : null }))} />
+                      <Input disabled={submittedLocales.has(activeLocale)} placeholder="Longitude" type="number" value={header.longitude ?? ""} onChange={(e) => setHeader((p) => ({ ...p, longitude: e.target.value ? Number(e.target.value) : null }))} />
+                      <Input disabled={submittedLocales.has(activeLocale)} placeholder={dt("العنوان للمعاينة")} value={header.address ?? ""} onChange={(e) => setHeader((p) => ({ ...p, address: e.target.value }))} />
                     </div>
                   )}
                 </div>
@@ -927,7 +1207,7 @@ export function WhatsappTemplateEditorDialog({ id, open, onOpenChange }: Props) 
                         ) : (
                           <div className="flex h-10 items-center rounded-md border bg-white px-3 text-xs text-slate-400">{dt("لا يحتاج قيمة إضافية")}</div>
                         )}
-                        <button type="button" disabled={submittedLocales.has(activeLocale)} onClick={() => removeButton(index)} className="grid h-10 w-9 disabled:cursor-not-allowed disabled:opacity-40 place-items-center rounded-md text-red-500 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+                        <button type="button" aria-label={`حذف زر ${button.text || index+1}`} disabled={submittedLocales.has(activeLocale)} onClick={() => removeButton(index)} className="grid h-10 w-9 disabled:cursor-not-allowed disabled:opacity-40 place-items-center rounded-md text-red-500 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
                       </div>
                     ))}
                   </div>
@@ -1011,3 +1291,4 @@ function WhatsappPreview({
     </aside>
   );
 }
+
