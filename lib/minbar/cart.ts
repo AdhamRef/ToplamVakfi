@@ -342,16 +342,23 @@ export const CART_LAST_ATTEMPT_KEY = "mia_cart_last_attempt";
 /** A declined donor retries within minutes; a day covers coming back later. */
 const LAST_ATTEMPT_TTL_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * The donor's own contact details as typed at checkout, kept with the attempt
+ * so a gateway fallback reopens the form filled in. Never any card data.
+ */
+export type CheckoutAttemptDonor = { firstName: string; lastName: string; email: string; phone: string };
+
 type LastAttempt = {
   donationId: string;
   at: number;
   items: MinbarCartItem[];
   teamSupport: number | null;
   teamSupportRecurring: boolean | null;
+  donor?: CheckoutAttemptDonor | null;
 };
 
-/** Keep the basket aside for `donationId`, right before it is cleared for a payment redirect. */
-export function rememberCheckoutAttempt(donationId: string): void {
+/** Keep the basket (and the donor's details) aside for `donationId`, right before it is cleared for a payment redirect. */
+export function rememberCheckoutAttempt(donationId: string, donor: CheckoutAttemptDonor | null = null): void {
   if (!isBrowser() || !donationId) return;
   const attempt: LastAttempt = {
     donationId,
@@ -359,6 +366,7 @@ export function rememberCheckoutAttempt(donationId: string): void {
     items: readCart(),
     teamSupport: readTeamSupportChoice(),
     teamSupportRecurring: readTeamSupportRecurring(),
+    donor,
   };
   if (!attempt.items.length) return;
   try {
@@ -373,7 +381,7 @@ export function rememberCheckoutAttempt(donationId: string): void {
  * (another device, cleared storage, a different or too-old order), in which
  * case the caller sends the donor to start a new donation.
  */
-export function restoreCheckoutAttempt(donationId: string): boolean {
+export function restoreCheckoutAttempt(donationId: string, onDonor?: (donor: CheckoutAttemptDonor) => void): boolean {
   if (!isBrowser() || !donationId) return false;
   try {
     const attempt = JSON.parse(window.localStorage.getItem(CART_LAST_ATTEMPT_KEY) || "null") as LastAttempt | null;
@@ -382,6 +390,7 @@ export function restoreCheckoutAttempt(donationId: string): boolean {
     writeCart(attempt.items.map((row) => migrateItem(row as unknown as Record<string, unknown>)));
     if (attempt.teamSupport !== null && attempt.teamSupport !== undefined) writeTeamSupport(attempt.teamSupport);
     writeTeamSupportRecurring(attempt.teamSupportRecurring ?? null);
+    if (onDonor && attempt.donor && typeof attempt.donor === "object") onDonor(attempt.donor);
     window.localStorage.removeItem(CART_LAST_ATTEMPT_KEY);
     return true;
   } catch {

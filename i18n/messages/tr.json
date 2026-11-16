@@ -4134,7 +4134,7 @@
       "trustEncrypted": "Şifreli ödeme",
       "secure3dLabel": "3D Secure ile bağış yap (isteğe bağlı)",
       "secure3dHint": "Bankanızın göndereceği kodla ek doğrulama. İşlem gerçekleşmezse bağışınızı standart ödemeyle tamamlarız.",
-      "secure3dFallback": "3D Secure ödeme gerçekleşmedi, bağışınızı standart ödemeye aldık. Tamamlamak için kart bilgilerinizi girin.",
+      "secure3dFallback": "Banka üzerinden ödeme tamamlanamadı, bu yüzden bağışınızı diğer ödeme altyapımıza aktardık. Sepetiniz ve bilgileriniz korundu: bağışı tamamlamak için kart bilgilerinizi bir kez daha girin.",
       "trustRefund": "İptal ve iade politikası",
       "confirm": "Ödemeyi onayla"
     },

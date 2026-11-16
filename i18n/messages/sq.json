@@ -3089,7 +3089,7 @@
       "trustEncrypted": "Pagesë e koduar",
       "secure3dLabel": "Dhuro me 3D Secure (opsionale)",
       "secure3dHint": "Një verifikim shtesë me kod nga banka juaj. Nëse nuk kalon, e përfundojmë dhurimin me pagesën standarde.",
-      "secure3dFallback": "Pagesa me 3D Secure nuk kaloi, prandaj e kaluam dhurimin tuaj në pagesën standarde. Vendosni kartën për ta përfunduar.",
+      "secure3dFallback": "Pagesa përmes bankës nuk u krye, prandaj e kaluam dhurimin tuaj te porta tjetër e pagesës. Shporta dhe të dhënat tuaja u ruajtën: futni edhe një herë të dhënat e kartës për ta përfunduar.",
       "trustRefund": "Politika e anulimit dhe rimbursimit",
       "confirm": "Konfirmo pagesën"
     },

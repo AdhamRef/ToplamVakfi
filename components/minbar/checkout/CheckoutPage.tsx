@@ -120,17 +120,22 @@ export default function CheckoutPage({ projects, projectAliases, categories, ban
   const [cardCvc, setCardCvc] = useState("");
   const [cardName, setCardName] = useState("");
 
-  /* "Donate with 3D (optional)": off by default, so a one-time card gift runs
-     in 2D on Stripe. Ticked, it runs on PayFor's 3D Secure page, and a decline
-     there brings the donor back here (`?fallback=<order>`) with the same
-     basket to finish on Stripe. `fellBackFrom3d` is that return trip. */
-  const [secure3d, setSecure3d] = useState(false);
+  /* A one-time card gift runs on PayFor's 3D Secure page. A decline there
+     brings the donor back here (`?fallback=<order>`) with the same basket and
+     details to finish on Stripe, the other gateway; only when Stripe fails too
+     do they reach the donation-failed page. `fellBackFrom3d` is that return
+     trip, and it pins this attempt to Stripe. */
   const [fellBackFrom3d, setFellBackFrom3d] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const failedOrder = params.get("fallback");
     if (!failedOrder) return;
-    restoreCheckoutAttempt(failedOrder);
+    restoreCheckoutAttempt(failedOrder, (kept) => {
+      if (kept.firstName) setFirstName(kept.firstName);
+      if (kept.lastName) setLastName(kept.lastName);
+      if (kept.email) setEmail(kept.email);
+      if (kept.phone) setPhone(kept.phone);
+    });
     setFellBackFrom3d(true);
     // A reload must not restore the basket a second time.
     params.delete("fallback");
@@ -267,15 +272,15 @@ export default function CheckoutPage({ projects, projectAliases, categories, ban
      it, so the card step can render what that rail actually needs. Before the
      settings arrive this is Stripe, which collects the card on our page  the
      same thing the design shows, so nothing flickers. */
-  /* 3D is offered only when every line is one-time: a plan is charged again
-     later without the donor present, so it always runs in 2D on Stripe. */
-  const secure3dOffered = method === "card" && orderTypeForCart === "ONE_TIME" && (gatewayConfig?.payforEnabled ?? true);
+  /* One-time: PayFor (3D), any currency. A plan is charged again later without
+     the donor present, so it runs on Stripe. After a PayFor decline this
+     attempt stays on Stripe. */
   const gateway = resolveGateway({
     mainGateway: gatewayConfig?.mainGateway ?? "STRIPE",
     payforEnabled: gatewayConfig?.payforEnabled ?? true,
     currency,
     donationType: orderTypeForCart,
-    secure3d: secure3dOffered && secure3d,
+    forceStripe: fellBackFrom3d,
   });
 
   /* Albaraka in Ortak Ödeme Sayfası mode collects the card on the bank's own
@@ -336,6 +341,8 @@ export default function CheckoutPage({ projects, projectAliases, categories, ban
    * so there is something for them to match the money against, and the donor
    * lands on the "awaiting confirmation" screen rather than on success.
    */
+  const donorDetails = () => ({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone: phone.trim() });
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (submitting || !items.length) return;
@@ -444,8 +451,17 @@ export default function CheckoutPage({ projects, projectAliases, categories, ban
         const result = await handle.confirmPayment(charge.clientSecret);
         if (result.error) {
           await markDonationFailed(donation.id, result.error.message ?? "stripe_confirm_failed");
-          setError(result.error.message ?? tSystem("techErrorLead"));
-          setSubmitting(false);
+          /* A form the donor can still correct (an incomplete or mistyped
+             card) stays here. A real payment failure has run out of gateways:
+             PayFor already declined this gift, or Stripe is its only rail. */
+          if (result.error.type === "validation_error") {
+            setError(result.error.message ?? tSystem("techErrorLead"));
+            setSubmitting(false);
+            return;
+          }
+          rememberCheckoutAttempt(donation.id, donorDetails());
+          clearCart();
+          router.push(`/${locale}/donation-failed?donationId=${encodeURIComponent(donation.id)}`);
           return;
         }
         clearCart();
@@ -492,12 +508,24 @@ export default function CheckoutPage({ projects, projectAliases, categories, ban
          sitting in their basket ready to be paid twice. */
       /* Kept aside under this order, so a declined donor can retry the same
          basket from the failure page. */
-      rememberCheckoutAttempt(donation.id);
+      rememberCheckoutAttempt(donation.id, donorDetails());
       clearCart();
       submitGatewayForm(form, browserFields);
     } catch (cause) {
       if (donationId) await markDonationFailed(donationId, String(cause));
       console.error("[checkout] could not complete the donation:", cause);
+      if (
+        method === "card" &&
+        gateway === "PAYFOR" &&
+        donationId &&
+        !(cause instanceof UnpayableItemsError) &&
+        !(cause instanceof OrderRejectedError && cause.status >= 400 && cause.status < 500 && cause.message !== "gateway-failed")
+      ) {
+        setFellBackFrom3d(true);
+        setError(null);
+        setSubmitting(false);
+        return;
+      }
       /* Say what actually went wrong. Every failure used to read "we are
          fixing the problem", which hid both a basket the order cannot carry
          and the server's own reason for refusing it. */
@@ -933,20 +961,6 @@ export default function CheckoutPage({ projects, projectAliases, categories, ban
               </Link>
             </div>
 
-            {secure3dOffered ? (
-              <label className="gf-3d" data-on={secure3d ? "1" : undefined}>
-                <input type="checkbox" checked={secure3d} onChange={(e) => setSecure3d(e.target.checked)} />
-                <span className="gf-3d-box" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="m5 12 5 5 9-10" />
-                  </svg>
-                </span>
-                <span className="gf-3d-text">
-                  <b>{tv("secure3dLabel")}</b>
-                  <small>{tv("secure3dHint")}</small>
-                </span>
-              </label>
-            ) : null}
 
             <button
               type="submit"

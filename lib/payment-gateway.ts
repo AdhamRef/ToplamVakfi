@@ -2,11 +2,18 @@
  * Which gateway a given donation should be charged through.
  *
  * Two rails take new payments:
- *   - PAYFOR    Ziraat Katılım 3D Secure. Unchanged, opt-out only: it keeps
- *                exactly the case it always had (one-time TRY donations) as long
- *                as the admin leaves its switch on.
- *   - STRIPE    the main gateway: every other case, one-time and recurring at
- *                any cadence (daily, every Friday, monthly).
+ *   - PAYFOR    Ziraat Katılım 3D Secure: every one-time donation, in any
+ *                currency (the initiate route converts the total to TRY), as
+ *                long as the admin leaves its switch on.
+ *   - STRIPE    the main gateway: every recurring donation (monthly), and a
+ *                one-time donation when PayFor is switched off or has already
+ *                declined it (`forceStripe`).
+ *
+ * The fallback runs one way: a PayFor decline hands the donor back to the
+ * checkout with the same basket and details to finish on Stripe; when Stripe
+ * fails too, the donor lands on the donation-failed page. A plan cannot fall
+ * back to PayFor  it only takes single 3D charges with the donor present 
+ * so a failed Stripe plan goes straight to the donation-failed page.
  *
  * Albaraka used to be selectable as the main gateway; Stripe has replaced it.
  * A stored `mainGateway: "ALBARAKA"` now reads as Stripe. Plans already billed
@@ -48,13 +55,6 @@ export type GatewayResolutionInput = {
    * PaymentIntent to retry with  that forces Stripe for the rest of the attempt.
    */
   forceStripe?: boolean;
-  /**
-   * The donor's own 3D Secure choice, from the checkout's checkbox. When it is
-   * given, a one-time donation runs on PayFor (3D) only if it is true, and on
-   * the main gateway (2D) otherwise, whatever the currency. Left out, the
-   * currency rule below decides, as it always has.
-   */
-  secure3d?: boolean;
 };
 
 export function resolveGateway({
@@ -63,25 +63,16 @@ export function resolveGateway({
   currency,
   donationType = "ONE_TIME",
   forceStripe = false,
-  secure3d,
 }: GatewayResolutionInput): ResolvedGateway {
   if (forceStripe) return "STRIPE";
   // A plan runs on the main gateway at every cadence (`railForFrequency`).
   if (donationType && donationType !== "ONE_TIME") {
     return railForFrequency(donationType, mainGateway);
   }
-  if (secure3d !== undefined && donationType === "ONE_TIME") {
-    return secure3d && payforEnabled ? "PAYFOR" : mainGateway;
-  }
-  // Without a choice, PayFor keeps its case: an explicitly one-time TRY
-  // donation, with the admin switch on.
-  if (
-    payforEnabled &&
-    donationType === "ONE_TIME" &&
-    String(currency || "").toUpperCase() === "TRY"
-  ) {
-    return "PAYFOR";
-  }
+  // Every one-time donation, whatever its currency, runs on PayFor while the
+  // admin switch is on. `currency` is kept on the input for callers' logs.
+  void currency;
+  if (payforEnabled && donationType === "ONE_TIME") return "PAYFOR";
   return mainGateway;
 }
 
