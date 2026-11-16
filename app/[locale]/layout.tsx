@@ -11,6 +11,7 @@ import MinbarFooter from "@/components/minbar/shell/Footer";
 import QuickDonate from "@/components/minbar/shell/QuickDonate";
 import { readQuickDonationCached } from "@/lib/minbar/quick-donation-read";
 import CartReminder from "@/components/CartReminder";
+import DonationPauseBanner from "@/components/minbar/shell/DonationPauseBanner";
 import { CurrencyFromUrlSync } from "@/components/CurrencyFromUrlSync";
 import IntlProviderClient from "./IntlProviderClient";
 import { SUPPORTED_LOCALES, localeDirection } from "@/lib/locales";
@@ -160,7 +161,7 @@ export default async function Rootlayout({
               {/* No top padding here: the header renders its own spacer, sized
                   from its measured height, because that height changes with the
                   language, the back button and the viewport. */}
-              <main>{children}</main>
+              <main><DonationPauseBanner locale={locale} />{children}</main>
               {/* Hydrated in its own task, after the page above it. */}
               <Suspense fallback={null}>
                 <MinbarFooter />
