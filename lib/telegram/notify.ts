@@ -86,8 +86,11 @@ export async function notifyDonationEvent(
     const donation = await loadDonation(donationId);
     if (!donation) return;
 
+    // The automatic message leaves out which campaign was given to; the
+    // /donation command still shows it.
     const text = formatDonationNotification(donation, {
       isNewDonor: await isFirstTimeDonor(donation.donorId, donationId),
+      includeTarget: false,
     });
     await tgNotify(text, {
       // Failed donations should ping loudly; successful ones can be quieter at scale.

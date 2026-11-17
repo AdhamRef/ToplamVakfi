@@ -144,6 +144,11 @@ export interface DonationNotificationOptions {
    * of the separate "first donation" banner this used to post as a second message.
    */
   isNewDonor?: boolean;
+  /**
+   * Show what was given to (the campaigns or categories). Off for the automatic
+   * paid/failed message; on for the /donation details command.
+   */
+  includeTarget?: boolean;
 }
 
 /**
@@ -170,7 +175,7 @@ export function formatDonationNotification(
   // ⭐ = first-time donor. Inline on the donor line rather than a second message.
   lines.push(`👤 <b>المتبرع:</b> ${options.isNewDonor ? "⭐ " : ""}${donorLine(d.donor)}`);
   lines.push(`🌍 <b>الدولة:</b> ${countryLine(d.donorCountryCode)}`);
-  lines.push(`🎯 <b>الوجهة:</b> ${targetLine(d)}`);
+  if (options.includeTarget !== false) lines.push(`🎯 <b>الوجهة:</b> ${targetLine(d)}`);
   lines.push(
     `🏦 <b>البوابة:</b> ${htmlEscape(providerLabel(d))}${
       d.subscriptionId ? " · 🔁 شهري" : ""
