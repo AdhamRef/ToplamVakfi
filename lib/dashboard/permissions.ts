@@ -118,6 +118,7 @@ const PATH_RULES: { prefix: string; key: DashboardPermissionKey }[] = [
   // bounced out of each page. Same failure the /dashboard/inbox rule above exists to prevent.
   { prefix: "/dashboard/quick-donation", key: "siteContent" },
   { prefix: "/dashboard/homepage-layout", key: "siteContent" },
+  { prefix: "/dashboard/gallery", key: "siteContent" },
   { prefix: "/dashboard/pixels", key: "pixels" },
   { prefix: "/dashboard/donations", key: "revenue" },
   { prefix: "/dashboard/general", key: "generalSettings" },
