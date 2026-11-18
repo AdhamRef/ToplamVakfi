@@ -122,6 +122,7 @@ const PATH_RULES: { prefix: string; key: DashboardPermissionKey }[] = [
   { prefix: "/dashboard/pixels", key: "pixels" },
   { prefix: "/dashboard/donations", key: "revenue" },
   { prefix: "/dashboard/general", key: "generalSettings" },
+  { prefix: "/dashboard/renewals", key: "generalSettings" },
   { prefix: "/dashboard/telegram", key: "platformConnectionsAdmin" },
   { prefix: "/dashboard", key: "revenue" },
 ];
