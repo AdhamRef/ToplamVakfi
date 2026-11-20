@@ -196,6 +196,16 @@ const nextConfig: NextConfig = {
           ...SECURITY_HEADERS,
         ],
       },
+      /* Voice messages in the WhatsApp inbox / conversations need the microphone (Minber #120, #261).
+         These come after the site-wide policy above, so they override its `microphone=()` here only. */
+      {
+        source: "/dashboard/communication/inbox/:path*",
+        headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), browsing-topics=()" }],
+      },
+      {
+        source: "/dashboard/communication/conversations/:path*",
+        headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), browsing-topics=()" }],
+      },
       /* `/public` files are served with `max-age=0` by default, so every visit
          re-downloaded the logo, the pattern tile and every font. Fonts and the
          hero stills are named per version and never change in place; the other
