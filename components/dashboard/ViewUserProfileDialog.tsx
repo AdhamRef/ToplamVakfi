@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import axios from "axios";
 import { toast } from "react-hot-toast";
 import { useSession } from "next-auth/react";
@@ -46,6 +47,7 @@ import { cn } from "@/lib/utils";
 import { ACTION_PERMISSION_ROWS, DASHBOARD_PERMISSION_ROWS } from "@/lib/dashboard/nav-config";
 import { userHasDashboardPermission } from "@/lib/dashboard/permissions";
 import type { UserProfileCardData } from "@/lib/dashboard/user-profile-card";
+import DonorAccountInvitation from "@/components/dashboard/DonorAccountInvitation";
 import { resolveUserCountry } from "@/lib/dashboard/resolve-user-country";
 import {
   GENDER_LABEL_AR,
@@ -92,8 +94,7 @@ const Venus = ({ size, ...props }: LucideProps) => (
 import { DonorAttributionJourney } from "@/components/dashboard/DonorAttributionJourney";
 import { UserDonationsTable } from "@/components/dashboard/UserDonationsTable";
 
-const CLARITY_PROJECT_ID =
-  process.env.NEXT_PUBLIC_CLARITY_ID?.trim() || "u614k028k2";
+import { clarityUserRecordingsUrl as buildClarityUrl } from "@/lib/tracking/clarity-config";
 
 /** Google Maps search URL from a list of optional location parts. */
 function buildGoogleMapsUrl(parts: Array<string | null | undefined>): string | null {
@@ -103,13 +104,6 @@ function buildGoogleMapsUrl(parts: Array<string | null | undefined>): string | n
     .join(", ");
   if (!q) return null;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
-}
-
-/** Microsoft Clarity recordings URL filtered by user-id. */
-function buildClarityUrl(clarityId: string): string {
-  return `https://clarity.microsoft.com/projects/view/${encodeURIComponent(
-    CLARITY_PROJECT_ID
-  )}/impressions?CustomFilter=User-id%3DIs%3D${encodeURIComponent(clarityId)}`;
 }
 
 export interface ViewUserBadgeOption {
@@ -474,6 +468,7 @@ export function ViewUserProfileDialog({
 
               {/* Every donation of this donor; the default view is the successful rows «الإجمالي» sums. */}
               <UserDonationsTable userId={user.id} formatMoney={formatMoney} />
+              {user.role === "DONOR" && <DonorAccountInvitation userId={user.id} />}
 
               {/* Two-column info */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -661,6 +656,20 @@ export function ViewUserProfileDialog({
 
               <div className="flex items-center gap-2">
                 {canOpenCommunication && (
+                  <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
+                    <Link href={`/dashboard/users/donors/${user.id}/communication`} onClick={() => onOpenChange(false)}>
+                      <Clock className="h-3.5 w-3.5" />{dt("سجل المحادثات")}
+                    </Link>
+                  </Button>
+                )}
+                {canOpenCommunication && user.phone && (
+                  <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
+                    <Link href={`/dashboard/communication/conversations?phone=${encodeURIComponent(user.phone)}`} onClick={() => onOpenChange(false)}>
+                      <MessageCircle className="h-3.5 w-3.5" />{dt("محادثة واتساب")}
+                    </Link>
+                  </Button>
+                )}
+                {canOpenCommunication && (
                   <Button
                     size="sm"
                     onClick={() => setSmartWhatsappOpen(true)}
@@ -706,3 +715,4 @@ export function ViewUserProfileDialog({
     </Dialog>
   );
 }
+
