@@ -9942,5 +9942,11 @@
  "لا ردود جاهزة لهذه اللغة بعد": "Bu dil için henüz hazır yanıt yok",
  "عنوان الرد": "Yanıt başlığı",
  "حفظ كرد جاهز": "Hazır yanıt olarak kaydet",
- "الردود الجاهزة": "Hazır yanıtlar"
+ "الردود الجاهزة": "Hazır yanıtlar",
+ "مبلغ تبرع واحد بالدولار (من – إلى)": "Tek bağış USD (en az – en çok)",
+ "مجموع ما تبرع به بالدولار (من – إلى)": "Toplam bağış USD (en az – en çok)",
+ "عدد تبرعاته (من – إلى)": "Bağış sayısı (en az – en çok)",
+ "أعضاء مسجّلون": "Kayıtlı üyeler",
+ "ضيوف (بلا حساب)": "Misafirler (hesapsız)",
+ "استثناء الأرقام التي لا تستقبل واتساب (فشلت مرتين أو أكثر)": "WhatsApp almayan numaraları hariç tut (iki veya daha fazla başarısız)"
 }
