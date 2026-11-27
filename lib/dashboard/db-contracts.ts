@@ -248,7 +248,7 @@ export const dashboardDbContracts: DashboardDbContract[] = [
     name: "BrandProfile",
     context: "brand",
     status: "PRISMA_READY",
-    purpose: "Stores one or more official brand identities such as Gozbebekleri, Minber-i Aksa, and Burak.",
+    purpose: "Stores one or more official brand identities such as Gozbebekleri, Toplamsalvakfi, and Burak.",
     currentPersistence: "foundation repository",
     nextModel: "BrandProfile",
     readyForPrisma: true,

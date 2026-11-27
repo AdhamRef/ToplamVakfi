@@ -107,7 +107,7 @@
  "ui.senderLabel": {
   "ar": "المُرسِل: مؤسسة منبر الأقصى الدولية",
   "en": "From: Minbar Al Aqsa International Association",
-  "tr": "Gönderen: Uluslararası Minber-i Aksâ Derneği",
+  "tr": "Gönderen: Uluslararası Toplamsalvakfi Derneği",
   "fr": "Expéditeur : Fondation internationale Minbar Al Aqsa",
   "de": "Absender: Minbar Al Aqsa Internationale Stiftung",
   "es": "Remitente: Fundación Internacional Minbar Al Aqsa",
@@ -233,7 +233,7 @@
  "welcome.subject": {
   "ar": "أهلًا بك في منبر الأقصى  أكمِل تفعيل حسابك",
   "en": "Welcome to Minbar Al Aqsa  finish activating your account",
-  "tr": "Minber-i Aksa'ya hoş geldiniz  hesabınızı etkinleştirin",
+  "tr": "Toplamsalvakfi'ya hoş geldiniz  hesabınızı etkinleştirin",
   "fr": "Bienvenue chez Minbar Al Aqsa  activez votre compte",
   "de": "Willkommen bei Minbar Al Aqsa  aktivieren Sie Ihr Konto",
   "es": "Bienvenido a Minbar Al Aqsa  activa tu cuenta",
@@ -296,7 +296,7 @@
  "welcome.title": {
   "ar": "أهلًا بك في منبر الأقصى",
   "en": "Welcome to Minbar Al Aqsa",
-  "tr": "Minber-i Aksa'ya Hoş Geldiniz",
+  "tr": "Toplamsalvakfi'ya Hoş Geldiniz",
   "fr": "Bienvenue Chez Minbar Al Aqsa",
   "de": "Willkommen Bei Minbar Al Aqsa",
   "es": "Bienvenido a Minbar Al Aqsa",
@@ -1808,7 +1808,7 @@
  "gift.preheader": {
   "ar": "شهادة إهداء باسمك من منبر الأقصى.",
   "en": "A gift certificate in your name from Minbar Al Aqsa.",
-  "tr": "Minber-i Aksa'dan adınıza bir hediye sertifikası.",
+  "tr": "Toplamsalvakfi'dan adınıza bir hediye sertifikası.",
   "fr": "Un certificat cadeau à votre nom de la part de Minbar Al Aqsa.",
   "de": "Ein Geschenkzertifikat auf Ihren Namen von Minbar Al Aqsa.",
   "es": "Un certificado de regalo a tu nombre de Minbar Al Aqsa.",
@@ -1913,7 +1913,7 @@
  "gift.highlightNote": {
   "ar": "من مؤسسة منبر الأقصى الدولية",
   "en": "From Minbar Al Aqsa International Association",
-  "tr": "Uluslararası Minber-i Aksâ Derneği'nden",
+  "tr": "Uluslararası Toplamsalvakfi Derneği'nden",
   "fr": "De la Fondation internationale Minbar Al Aqsa",
   "de": "Von der Minbar Al Aqsa Internationalen Stiftung",
   "es": "De la Fundación Internacional Minbar Al Aqsa",
@@ -2459,7 +2459,7 @@
  "waqf.intro": {
   "ar": "سُجِّلت مساهمتك في صندوق منبر الأقصى الوقفي، وهذه شهادتك الرسمية.",
   "en": "Your contribution to the Minbar Al Aqsa Waqf fund has been registered, and this is your official certificate.",
-  "tr": "Minber-i Aksa vakıf fonuna katkınız kaydedildi; işte resmi sertifikanız.",
+  "tr": "Toplamsalvakfi vakıf fonuna katkınız kaydedildi; işte resmi sertifikanız.",
   "fr": "Votre contribution au fonds Waqf de Minbar Al Aqsa a été enregistrée ; voici votre certificat officiel.",
   "de": "Ihr Beitrag zum Waqf-Fonds von Minbar Al Aqsa wurde registriert; hier ist Ihr offizielles Zertifikat.",
   "es": "Tu contribución al fondo Waqf de Minbar Al Aqsa quedó registrada; este es tu certificado oficial.",

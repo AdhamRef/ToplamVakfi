@@ -28,7 +28,7 @@ export const brandProfiles: BrandProfile[] = [
   {
     id: "brand_minber_aksa",
     key: "minber_aksa",
-    name: "Minber-i Aksa Derneği",
+    name: "Toplamsalvakfi Derneği",
     get description() { return dt("هوية القدس والأقصى وغزة والزكاة والوقف والعطاء المتكرر."); },
     get mission() { return dt("دعم القدس والأقصى وغزة والزكاة والوقف والعطاء الموثّق ميدانيًا بتجربة متبرع متعددة اللغات فاخرة."); },
     get vision() { return dt("إظهار أثر المتبرع في القدس والأقصى وغزة عبر مشاريع وتقارير وإيصالات وشهادات رسمية."); },

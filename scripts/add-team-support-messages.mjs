@@ -257,11 +257,11 @@ const GIFT = {
   tr: {
     emailSubject: "Adınıza bir hediye: {project} projesine bağış",
     emailTitle: "{recipientName}, size bir hediye var",
-    emailBody: "{donorName}, Minber-i Aksa aracılığıyla “{project}” projesine sizin adınıza bağış yaptı.",
+    emailBody: "{donorName}, Toplamsalvakfi aracılığıyla “{project}” projesine sizin adınıza bağış yaptı.",
     emailAmount: "Bağış tutarı: {amount}.",
     emailAttachment: "Adınıza düzenlenen teşekkür belgesi ektedir.",
     emailCta: "Projeyi görün",
-    whatsappBody: "{recipientName}, {donorName} Minber-i Aksa aracılığıyla “{project}” projesine sizin adınıza bağış yaptı.",
+    whatsappBody: "{recipientName}, {donorName} Toplamsalvakfi aracılığıyla “{project}” projesine sizin adınıza bağış yaptı.",
     whatsappAmount: "Bağış tutarı: {amount}.",
     anonymousDonor: "Bir hayırsever",
   },

@@ -3,7 +3,7 @@
 import type { CSSProperties, ElementType, MouseEvent, ReactNode } from "react";
 
 /**
- * Minber-i Aksa button.
+ * Toplamsalvakfi button.
  * The brand's action language: heavy weight (900), 8px radius, ~46px tall.
  * `primary` = red with a soft red glow  used for EVERY main donate CTA.
  *
