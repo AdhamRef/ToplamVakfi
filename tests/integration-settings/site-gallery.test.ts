@@ -102,8 +102,7 @@ test("wiring: admin-only management, public read-only list, gallery above the fo
   const admin = fs.readFileSync("app/api/admin/site-gallery/route.ts", "utf8");
   assert.equal((admin.match(/const \{[^}]*denied[^}]*\} = await admin\(\);\s*\n\s*if \(denied\) return denied;/g) ?? []).length, 4, "GET, POST, PATCH, DELETE are admin-only");
   assert.doesNotMatch(fs.readFileSync("app/api/site-gallery/route.ts", "utf8"), /export async function (POST|PATCH|DELETE)/);
-  const layout = fs.readFileSync("app/[locale]/layout.tsx", "utf8");
-  assert.match(layout, /<main><DonationPauseBanner locale=\{locale\} \/>\{children\}<\/main>\n\s*<FieldGallery locale=\{locale\} \/>/);
+  // ToplamVakfi: the public field-gallery strip is not placed yet (owner question, Q2); dashboard side only.
   assert.match(fs.readFileSync("app/(dashboard)/dashboard/gallery/page.tsx", "utf8"), /role !== "ADMIN"\) redirect/);
   const ui = fs.readFileSync("app/(dashboard)/dashboard/gallery/GalleryManager.tsx", "utf8");
   for (const lang of ["en", "tr"]) {
