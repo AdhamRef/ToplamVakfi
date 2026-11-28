@@ -21,6 +21,7 @@ import {
   isStoredCardExpired,
   type AlbarakaCurrencyCode,
   type AlbarakaServiceResponse,
+  albarakaIsoCode,
 } from "@/lib/albaraka";
 import {
   convertAmountInCurrencyToTry,
@@ -31,7 +32,7 @@ import { normalizeDonationCurrencyCode } from "@/lib/exchange/convert-amount-in-
 import { getDonorCountryCodeForSnapshot } from "@/lib/donations/donor-country-code";
 import { dispatchDonationPaid, dispatchEvent } from "@/lib/events/dispatch";
 import { sendDonationFailedConversions } from "@/lib/tracking/donation-conversion-server";
-import { nextChargeForPlan, nextRetryAt } from "./recurring-schedule";
+import { classifyRecurringDecline, nextAttemptAfterDecline, nextChargeForPlan, shouldTellDonorAboutDecline } from "./recurring-schedule";
 import { mintDonationAccessToken } from "@/lib/donations/access-token";
 
 /**
@@ -426,7 +427,14 @@ async function recordFailure(
   raw?: Record<string, unknown>
 ): Promise<RecurringChargeOutcome> {
   if (err) console.error("[albaraka-recurring]", reason, sub.id, err);
-  const retryAt = nextRetryAt(attempt, now);
+  // Keep trying until it succeeds or the donor stops it; stop at once on a hard decline (Minber #251, owner 2026-11-18).
+  const declineResponse = raw?.ServiceResponseData;
+  const declineCode = typeof declineResponse === "object" && declineResponse && !Array.isArray(declineResponse)
+    ? (declineResponse as Record<string, unknown>).ResponseCode
+    : undefined;
+  const declineIso = typeof declineCode === "string" || typeof declineCode === "number" ? albarakaIsoCode(String(declineCode).trim()) : null;
+  const kind = txnResult === "Unknown" ? "soft" : classifyRecurringDecline(declineIso, reason);
+  const retryAt = nextAttemptAfterDecline(sub, attempt, now, kind);
 
   await prisma.$transaction([
     prisma.donation.update({
@@ -446,8 +454,10 @@ async function recordFailure(
     }),
   ]);
 
-  runAfterResponse(() => dispatchEvent("DONATION_FAILED", { donationId }));
-  void sendDonationFailedConversions(donationId);
+  if (shouldTellDonorAboutDecline(attempt, !retryAt, kind)) {
+    runAfterResponse(() => dispatchEvent("DONATION_FAILED", { donationId }));
+    void sendDonationFailedConversions(donationId);
+  }
   if (!retryAt) runAfterResponse(() => dispatchEvent("SUBSCRIPTION_CANCELLED", { userId: sub.donorId }));
 
   return {

@@ -327,6 +327,13 @@ export async function POST(request: NextRequest) {
        created below) always includes the full amount. */
     const planTeamSupport = teamSupportRecurringIn === false ? 0 : teamSupport;
 
+    // Donation guard (Minber #237, observe-only in this release). Loaded lazily and fail-open, so a guard
+    // problem can never stop a donation or affect payment processing.
+    const donationGuard = await import("@/lib/site-security/donation-guard")
+      .then((m) => m.checkDonationGuard(request, { paymentMethod: String(paymentMethod), userId: session?.user?.id ?? null, email: session?.user?.email ?? guest?.email, phone: guest?.phone, deviceId: (adAttribution as Record<string, unknown> | undefined)?.session_id }))
+      .catch(() => ({ response: null, keys: null }));
+    if (donationGuard.response) return donationGuard.response;
+
     // Resolve donor
     let donorId: string;
     let donorName: string | null = null;
@@ -668,6 +675,7 @@ export async function POST(request: NextRequest) {
         stream: auditStreamForRole(actorRole),
       });
 
+      void import("@/lib/site-security/donation-guard").then((m) => m.recordDonationGuardAttempt(donationGuard, [d.id])).catch(() => undefined);
       return NextResponse.json({
         success: true,
         subscription: result.subscription,
@@ -761,6 +769,7 @@ export async function POST(request: NextRequest) {
       stream: auditStreamForRole(actorRole),
     });
 
+    void import("@/lib/site-security/donation-guard").then((m) => m.recordDonationGuardAttempt(donationGuard, [donationRow.id])).catch(() => undefined);
     return NextResponse.json({
       success: true,
       donation: donationRow,

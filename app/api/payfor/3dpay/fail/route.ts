@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { dispatchEvent } from "@/lib/events/dispatch";
 import { sendDonationFailedConversions } from "@/lib/tracking/donation-conversion-server";
-import { mergePayForProviderRaw, payForErrorMessage, redactPayForResponse, stripeFallbackPath, wantsStripeFallback } from "@/lib/payfor";
+import { mergePayForProviderRaw, payForErrorMessage, redactPayForResponse, stripeFallbackPath, verifyPayForRequestEcho, verifyPayForResponseHash, wantsStripeFallback } from "@/lib/payfor";
 
 export async function POST(req: NextRequest) {
   const origin = process.env.APP_URL?.replace(/\/$/, "") ?? new URL(req.url).origin;
@@ -32,8 +32,16 @@ export async function POST(req: NextRequest) {
       where: { id: donationId },
     });
 
-    fallbackToStripe = Boolean(donation && donation.paidAt === null && wantsStripeFallback(donation.providerRaw));
-    if (donation && donation.paidAt === null) {
+    /* Only a genuine callback about this donation's order may mark it failed, message the donor or
+       hand them to the Stripe step: the bank's signature, or our own request signature echoed back
+       (Minber #253, owner 2026-11-18). */
+    const genuine = !!donation
+      && (orderId === donation.id || (!!donation.providerOrderId && orderId === donation.providerOrderId))
+      && (verifyPayForResponseHash(raw, process.env.PAYFOR_MERCHANT_PASS) || verifyPayForRequestEcho(raw, process.env.PAYFOR_MERCHANT_PASS));
+    if (donation && !genuine) console.error("[PayFor FAIL] callback not authenticated; donation left unchanged", { donationId });
+
+    fallbackToStripe = Boolean(donation && genuine && donation.paidAt === null && wantsStripeFallback(donation.providerRaw));
+    if (donation && genuine && donation.paidAt === null) {
       await prisma.donation.update({
         where: { id: donationId },
         data: {
