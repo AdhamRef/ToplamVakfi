@@ -23,16 +23,12 @@
     "app/(dashboard)/dashboard/campaigns/_components/SuggestedDonationsSection.tsx :: react-hooks/exhaustive-deps": 1,
     "app/(dashboard)/dashboard/campaigns/_components/SuggestedShareCountsSection.tsx :: react-hooks/exhaustive-deps": 1,
     "app/(dashboard)/dashboard/campaigns/_components/SuggestedTeamSupportSection.tsx :: react-hooks/exhaustive-deps": 1,
-    "app/(dashboard)/dashboard/campaigns/edit/[id]/page.tsx :: @next/next/no-img-element": 5,
-    "app/(dashboard)/dashboard/campaigns/edit/[id]/page.tsx :: @typescript-eslint/no-explicit-any": 4,
     "app/(dashboard)/dashboard/campaigns/edit/[id]/page.tsx :: @typescript-eslint/no-unused-vars": 5,
     "app/(dashboard)/dashboard/campaigns/new/page.tsx :: @next/next/no-img-element": 2,
     "app/(dashboard)/dashboard/campaigns/new/page.tsx :: @typescript-eslint/no-explicit-any": 1,
     "app/(dashboard)/dashboard/campaigns/new/page.tsx :: @typescript-eslint/no-unused-vars": 3,
     "app/(dashboard)/dashboard/campaigns/page.tsx :: @typescript-eslint/no-explicit-any": 6,
     "app/(dashboard)/dashboard/campaigns/page.tsx :: react-hooks/exhaustive-deps": 1,
-    "app/(dashboard)/dashboard/categories/edit/[id]/page.tsx :: @next/next/no-img-element": 1,
-    "app/(dashboard)/dashboard/categories/edit/[id]/page.tsx :: @typescript-eslint/no-explicit-any": 1,
     "app/(dashboard)/dashboard/categories/new/page.tsx :: @next/next/no-img-element": 1,
     "app/(dashboard)/dashboard/categories/new/page.tsx :: @typescript-eslint/no-unused-vars": 6,
     "app/(dashboard)/dashboard/categories/page.tsx :: @next/next/no-img-element": 1,
@@ -190,6 +186,10 @@
     "scripts/backfill-stripe-renewal-donations.ts :: @typescript-eslint/no-explicit-any": 1,
     "scripts/backfill-subscription-donations-paidat.ts :: @typescript-eslint/no-explicit-any": 1,
     "scripts/diagnose-unsettled-subscription-donations.ts :: @typescript-eslint/no-explicit-any": 2,
-    "types/next-auth.d.ts :: @typescript-eslint/no-unused-vars": 1
+    "types/next-auth.d.ts :: @typescript-eslint/no-unused-vars": 1,
+    "app/(dashboard)/dashboard/campaigns/settings/[id]/page.tsx :: @next/next/no-img-element": 5,
+    "app/(dashboard)/dashboard/campaigns/settings/[id]/page.tsx :: @typescript-eslint/no-explicit-any": 4,
+    "app/(dashboard)/dashboard/categories/settings/[id]/page.tsx :: @next/next/no-img-element": 1,
+    "app/(dashboard)/dashboard/categories/settings/[id]/page.tsx :: @typescript-eslint/no-explicit-any": 1
   }
 }

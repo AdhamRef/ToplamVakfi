@@ -1,6 +1,5 @@
 'use client';
 
-import { useLocale } from "next-intl";
 import { TranslationOverview } from "@/components/dashboard/content-editor/TranslationOverview";
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -37,7 +36,6 @@ interface SuperCategoryRow {
 
 export default function SuperCategoriesPage() {
   const router = useRouter();
-  const locale = useLocale();
   const [search, setSearch] = useState(""), [visibility, setVisibility] = useState("all"), [loadError, setLoadError] = useState("");
   const [rows, setRows] = useState<SuperCategoryRow[]>([]);
   const [loading, setLoading] = useState(true);
