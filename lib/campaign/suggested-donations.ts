@@ -19,6 +19,8 @@ export type SuggestedDonationsConfig = {
   byCurrency: Record<string, number[]>;
   /** The card's picks from `amounts`; empty means the defaults. */
   cardAmounts: number[];
+  /** Optional amount prefilled in the donation form, stored in USD (dashboard setting, Minber). */
+  defaultAmountUSD: number | null;
 };
 
 function normalizeCode(code: string): string {
@@ -78,13 +80,14 @@ export function parseSuggestedDonations(raw: unknown): SuggestedDonationsConfig 
       amounts: [...DEFAULT_SUGGESTED_DONATION_AMOUNTS],
       byCurrency: {},
       cardAmounts: [],
+      defaultAmountUSD: null,
     };
   }
   const o = raw as Record<string, unknown>;
   const parsed = normalizeAmountsArray(o.amounts);
   const amounts = parsed.length ? parsed : [...DEFAULT_SUGGESTED_DONATION_AMOUNTS];
   const byCurrency = normalizeByCurrency(o.byCurrency);
-  return { amounts, byCurrency, cardAmounts: normalizeCardPicks(o.cardAmounts, amounts) };
+  return { amounts, byCurrency, cardAmounts: normalizeCardPicks(o.cardAmounts, amounts), defaultAmountUSD: normalizeDefaultAmount(o.defaultAmountUSD) };
 }
 
 /** Amounts to use for the given currency code (cookie / selector). */
@@ -129,8 +132,20 @@ export function validateSuggestedDonationsBody(body: unknown): SuggestedDonation
   if (!amounts.length) {
     amounts = [...DEFAULT_SUGGESTED_DONATION_AMOUNTS];
   }
+  const defaultAmountUSD = o.defaultAmountUSD == null || o.defaultAmountUSD === ""
+    ? null
+    : normalizeDefaultAmount(o.defaultAmountUSD);
+  if (o.defaultAmountUSD != null && o.defaultAmountUSD !== "" && defaultAmountUSD == null) {
+    throw new Error("Default donation amount must be a positive number in USD");
+  }
   if (normalizeAmountsArray(o.cardAmounts).length > MAX_CARD_AMOUNTS) {
     throw new Error(`At most ${MAX_CARD_AMOUNTS} amounts on the campaign card`);
   }
-  return { amounts, byCurrency, cardAmounts: normalizeCardPicks(o.cardAmounts, amounts) };
+  return { amounts, byCurrency, cardAmounts: normalizeCardPicks(o.cardAmounts, amounts), defaultAmountUSD };
+}
+
+function normalizeDefaultAmount(raw: unknown): number | null {
+  const value = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+  // Whole amounts only, like the donation form.
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
 }

@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
  * The thank-you and receipt counters run per calendar year.
  */
 
-export type SequenceKey = `thanks-${number}` | `receipt-${number}`;
+export type SequenceKey = `thanks-${number}` | `receipt-${number}` | `manual-${number}`; // manual: dashboard-issued certificates
 
 /**
  * Claim the next number in a sequence.

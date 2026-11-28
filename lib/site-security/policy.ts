@@ -81,7 +81,8 @@ export function isSecurityExemptPath(path: string) {
   return (
     /^\/(?:[a-z]{2}\/)?(?:dashboard|auth)(?:\/|$)/.test(path) ||
     /^\/api\/(?:admin|auth|webhooks|cron)(?:\/|$)/.test(path) ||
-    /^\/api\/(?:albaraka\/3d\/callback|payfor\/3dpay\/(?:ok|fail)|paypal\/return|stripe\/webhook|telegram\/webhook)(?:\/|$)/.test(
+    // ToplamVakfi also receives Albaraka's 2D result and PayPal's cancel return.
+    /^\/api\/(?:albaraka\/3d\/callback|albaraka\/2d\/result|payfor\/3dpay\/(?:ok|fail)|paypal\/(?:return|cancel)|stripe\/webhook|telegram\/webhook)(?:\/|$)/.test(
       path,
     ) ||
     /^\/api\/donations\/(?:albaraka|payfor|paypal)\/(?:callback|webhook)(?:\/|$)/.test(

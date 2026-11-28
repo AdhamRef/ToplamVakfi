@@ -22,9 +22,13 @@ function sessionFor(permissions: string[]): Session {
 test("marketing navigation exposes exactly the two approved pages", () => {
   const marketing = DASHBOARD_NAV_GROUPS.find((group) => group.group === "التسويق");
   assert.ok(marketing);
+  // After the Minber port: Google Analytics, Google Search and referrals joined ToplamVakfi's two pages.
   assert.deepEqual(marketing.items.map((item) => item.href), [
+    "/dashboard/google-analytics",
+    "/dashboard/marketing/google-search",
     "/dashboard/marketing/attribution",
     "/dashboard/marketing/tracking",
+    "/dashboard/referrals",
   ]);
 });
 
@@ -85,11 +89,11 @@ test("dashboard navigation permissions stay aligned with protected routes", () =
   assert.equal(pathToDashboardPermission("/dashboard/cart-settings"), "campaigns");
   assert.equal(pathToDashboardPermission("/dashboard/telegram"), "platformConnectionsAdmin");
 
-  const content = DASHBOARD_NAV_GROUPS.find((group) => group.group === "محتوى الموقع");
-  assert.equal(content?.items.find((item) => item.href === "/dashboard/cart-settings")?.key, "campaigns");
+  // Minber's navigation regrouped the sections; the item keeps its permission wherever it sits.
+  const cartSettings = DASHBOARD_NAV_GROUPS.flatMap((group) => group.items).find((item) => item.href === "/dashboard/cart-settings");
+  assert.equal(cartSettings?.key, "campaigns");
 
-  const connections = DASHBOARD_NAV_GROUPS.find((group) => group.group === "ربط المنصات والإرسال");
-  const telegram = connections?.items.find((item) => item.href === "/dashboard/telegram");
+  const telegram = DASHBOARD_NAV_GROUPS.flatMap((group) => group.items).find((item) => item.href === "/dashboard/telegram");
   assert.equal(telegram?.key, "platformConnectionsAdmin");
   assert.equal(telegram?.adminOnly, true);
 

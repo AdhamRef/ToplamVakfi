@@ -17,13 +17,13 @@ test("full closure keeps the dashboard, login, admin APIs, cron and every bank c
     "/api/cron/communication-run-due", "/api/albaraka/3d/callback", "/api/payfor/3dpay/ok", "/api/paypal/return", "/ar/success/6af674e2d1cd34cbb9de7d1a"])
     assert.equal(isEmergencyAllowedPath(p), true, p);
   for (const p of ["/", "/ar", "/tr/bagislar/gaza-bread", "/api/global-settings", "/api/site-status"]) assert.equal(isEmergencyAllowedPath(p), false, p);
-  assert.match(EMERGENCY_PAGE, /noindex/); for (const l of ["tr", "en", "fr"]) assert.match(EMERGENCY_PAGE, new RegExp(`lang="${l}"`));
+  assert.match(EMERGENCY_PAGE, /noindex/); for (const l of ["tr", "en", "sq"]) assert.match(EMERGENCY_PAGE, new RegExp(`lang="${l}"`));
 });
 
-test("the donor sees the notice in Arabic, Turkish, English or French; other languages read English", () => {
+test("the donor sees the notice in Arabic, Turkish, English or Albanian; other languages read English", () => {
   assert.match(pauseTexts("ar").refused, /التبرع متوقف مؤقتاً/); assert.match(pauseTexts("tr").banner, /Bağış/);
-  assert.match(pauseTexts("fr").refused, /dons/); assert.equal(pauseTexts("de"), pauseTexts("en")); assert.equal(pauseTexts(null), pauseTexts("en"));
-  assert.equal(requestLocale("tr", null), "tr"); assert.equal(requestLocale(undefined, "https://minberiaksa.org/fr/checkout"), "fr");
+  assert.match(pauseTexts("sq").refused, /Dhurimet/); assert.equal(pauseTexts("de"), pauseTexts("en")); assert.equal(pauseTexts(null), pauseTexts("en"));
+  assert.equal(requestLocale("tr", null), "tr"); assert.equal(requestLocale(undefined, "https://toplamvakfi.org/sq/checkout"), "sq");
   assert.equal(requestLocale(undefined, null), null);
   assert.equal(isEmergencyMode("DONATIONS"), true); assert.equal(isEmergencyMode("on"), false);
 });

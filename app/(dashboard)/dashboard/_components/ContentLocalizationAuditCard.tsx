@@ -1,4 +1,7 @@
 "use client";
+import Link from "next/link";
+import dynamic from "next/dynamic";
+const ContentReadinessCenter = dynamic(() => import("@/components/dashboard/content-editor/ContentReadinessCenter").then(module => module.ContentReadinessCenter));
 
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
@@ -52,7 +55,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 const SECTION_LABELS = {
   get campaigns() { return dt("المشاريع"); },
-  get categories() { return dt("الحملات"); },
+  get categories() { return dt("التصنيفات"); },
   get blog() { return dt("المقالات"); },
   get slides() { return dt("الشرائح"); },
 } as const;
@@ -123,10 +126,10 @@ function completionPercent(total: number, incomplete: number): number {
   return Math.max(0, Math.round(((total - incomplete) / total) * 100));
 }
 
-export function ContentLocalizationAuditCard({ section }: { section: Section }) {
+function LegacyLocalizationAuditCard({ section }: { section: Section }) {
   const [data, setData] = useState<AuditResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(section === "campaigns");
   const [itemsOpen, setItemsOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -148,9 +151,9 @@ export function ContentLocalizationAuditCard({ section }: { section: Section }) 
   }
 
   useEffect(() => {
-    void loadAudit();
+    if (detailsOpen) void loadAudit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section]);
+  }, [section, detailsOpen]);
 
   const totals = useMemo(() => {
     const localeSummaries = Object.values(data?.summary.byLocale || {});
@@ -189,7 +192,7 @@ export function ContentLocalizationAuditCard({ section }: { section: Section }) 
                 <Languages className="h-5 w-5" />
               </div>
               <div>
-                <CardTitle className="text-base sm:text-lg">{dt("مراجعة النصوص والترجمات")}</CardTitle>
+                <CardTitle className="text-base sm:text-lg">{dt("تشخيص جودة النصوص")}</CardTitle>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {dtx("فحص قراءة فقط لقسم {0} يكشف نقص الترجمات وملاحظات المحتوى.", [SECTION_LABELS[section]])}</p>
               </div>
@@ -229,7 +232,7 @@ export function ContentLocalizationAuditCard({ section }: { section: Section }) 
             </div>
 
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-900">
-              <strong>{dt("التعديل الجماعي المباشر متوقف مؤقتًا.")}</strong> {dt(" المعاينة لا تحفظ أي نص، ولا يوجد Save أوApply حتى اكتمال مسار Preview → Review → Approve → Apply → Rollback.")}</div>
+              {dt("التشخيص لا يغيّر المحتوى. افتح محرر العنصر لترجمة النصوص أو تدقيقها، ثم راجع المقترحات واعتمدها واحفظها معًا.")}</div>
 
             {error ? (
               <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -317,6 +320,7 @@ export function ContentLocalizationAuditCard({ section }: { section: Section }) 
                               <div className="min-w-0">
                                 <p className="truncate font-medium">{item.label}</p>
                                 <p className="text-xs text-muted-foreground">{item.typeLabel}</p>
+                                <Link href={section === "slides" ? `/dashboard/slides/edit/${item.id}` : `/dashboard/content/${section}/${item.id}`} className="mt-2 inline-flex rounded-md border border-brand/20 bg-white px-3 py-1.5 text-xs font-semibold text-brand">{dt("فتح المحرر والمراجعة")}</Link>
                               </div>
                               <div className="flex flex-wrap gap-1 lg:justify-end">
                                 {incompleteLocales.map(([locale, status]) => (
@@ -394,4 +398,17 @@ function SmallMetric({ label, value }: { label: string; value: number }) {
       <strong>{value}</strong>
     </div>
   );
+}
+
+
+export function ContentLocalizationAuditCard({ section }: { section: Section }) {
+  const [open, setOpen] = useState(false);
+  if (section === "slides") return <LegacyLocalizationAuditCard section={section} />;
+  return <section className="overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-sm">
+    <header className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-l from-sky-50 to-white p-5">
+      <div className="flex items-start gap-3"><span className="rounded-xl bg-brand/10 p-3 text-brand"><Languages size={22} /></span><div><h2 className="font-bold">{dt("مركز SEO والترجمات")}</h2><p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">{dt("اكتشف المحتوى الناقص لكل لغة، راجع حقول البحث، وافتح المحرر مباشرة لاستكمالها.")}</p></div></div>
+      <div className="flex gap-2"><Button type="button" variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? dt("إخفاء القائمة") : dt("عرض الجاهزية")}</Button><Link className="inline-flex items-center rounded-lg bg-brand px-4 py-2 text-sm text-white" href={`/dashboard/seo-pages?tab=translations&kind=${section}`}>{dt("فتح المركز")}</Link></div>
+    </header>
+    {open ? <div className="p-4 sm:p-5"><ContentReadinessCenter initialKind={section} allowedKinds={[section]} /></div> : null}
+  </section>;
 }

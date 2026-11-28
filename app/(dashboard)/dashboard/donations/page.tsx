@@ -23,24 +23,18 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Plus,
   Search,
-  Edit,
   Trash2,
   Eye,
-  ArrowUpDown,
   Download,
-  Loader2,
   MoreVertical,
   Link2,
   HandHeart,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  RefreshCw,
 } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { PageHeaderSkeleton, FilterBarSkeleton, TableSkeleton } from '@/components/dashboard/skeletons';
@@ -50,6 +44,8 @@ import { Link, useRouter } from "@/i18n/routing";
 import { toast } from 'react-hot-toast';
 import DonationCountryFlag from '@/components/DonationCountryFlag';
 import { dt } from "@/lib/dashboard/i18n";
+import { donationCadenceLabel } from '@/lib/dashboard/donation-cadence-label';
+import DonationDetailsDialog, { type DonationDetailsTarget } from '@/components/dashboard/DonationDetailsDialog';
 
 /**
  * Sorts by one column, with absent values last in either direction.
@@ -77,6 +73,8 @@ function compareBySortField(
   return direction === 'asc' ? order : -order;
 }
 
+import { DonorAccountBadge } from "@/components/dashboard/DonorAccountBadge";
+
 interface Donation {
   id: string;
   amount: number;
@@ -89,12 +87,14 @@ interface Donation {
   donorCountryCode?: string | null;
   donorId: string;
   donor: {
+    accountStatus?: import("@/lib/dashboard/donor-account").DonorAccountStatus;
     id: string;
     name: string;
     email: string;
     image: string;
   };
   type: 'ONE_TIME' | 'MONTHLY';
+  frequency?: 'DAILY' | 'FRIDAY' | 'MONTHLY' | null;
   status: 'ACTIVE' | 'INACTIVE';
   paymentMethod: string | null;
   createdAt: string;
@@ -122,13 +122,14 @@ export default function DonationsPage() {
   const [itemsPerPage] = useState(10);
   const [selectedDonations, setSelectedDonations] = useState<string[]>([]);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [viewingDonation, setViewingDonation] = useState<DonationDetailsTarget | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         setLoading(true);
         const response = await axios.get('/api/donations', {
-          params: { page, limit: itemsPerPage, search: debouncedSearch || undefined },
+          params: { page, limit: itemsPerPage, search: debouncedSearch || undefined, hideRecoveredFailures: '1' },
         });
         setDonations(response.data.donations);
         setTotalPages(response.data.pagination.pages);
@@ -156,13 +157,32 @@ export default function DonationsPage() {
     }
   };
 
+  const sortableHeader = (label: string, field: keyof Donation) => (
+    <TableHead
+      className="text-start"
+      aria-sort={sortField === field ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => handleSort(field)}
+        className="inline-flex min-h-9 items-center gap-1.5 text-start hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+        aria-label={`${dt("ترتيب حسب")} ${dt(label)}`}
+      >
+        {dt(label)}
+        {sortField === field
+          ? sortDirection === 'asc' ? <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+          : <ArrowUpDown className="h-3.5 w-3.5 opacity-50" aria-hidden="true" />}
+      </button>
+    </TableHead>
+  );
+
   const handleDelete = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this donation?')) return;
 
     setDeleteLoading(true);
     try {
       await axios.delete(`/api/donations/${id}`);
-      setDonations(donations.filter(donation => donation.id !== id));
+      setDonations((current) => current.filter((donation) => donation.id !== id));
       toast.success('Donation deleted successfully');
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 409) {
@@ -190,7 +210,7 @@ export default function DonationsPage() {
         .filter((r): r is PromiseFulfilledResult<string> => r.status === 'fulfilled')
         .map(r => r.value);
       const refused = results.length - deleted.length;
-      setDonations(donations.filter(donation => !deleted.includes(donation.id)));
+      setDonations((current) => current.filter((donation) => !deleted.includes(donation.id)));
       setSelectedDonations([]);
       if (refused === 0) toast.success('Donations deleted successfully');
       else toast.error(`${deleted.length} deleted, ${refused} kept (paid donations cannot be deleted)`);
@@ -266,7 +286,18 @@ export default function DonationsPage() {
                 className="pe-4 ps-10"
               />
             </div>
-            <Button
+              {selectedDonations.length > 0 && (
+                <Button
+                  variant="destructive"
+                  className="gap-2"
+                  onClick={() => void handleBulkDelete()}
+                  disabled={deleteLoading}
+                >
+                  {deleteLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                  {dt("حذف المحدد")} ({selectedDonations.length})
+                </Button>
+              )}
+              <Button
               variant="outline"
               className="gap-2"
               onClick={exportToCSV}
@@ -285,7 +316,7 @@ export default function DonationsPage() {
               <TableHead className="w-[50px]">
                 <input
                   type="checkbox"
-                  checked={selectedDonations.length === paginatedDonations.length}
+                  checked={paginatedDonations.length > 0 && paginatedDonations.every((donation) => selectedDonations.includes(donation.id))}
                   onChange={(e) => {
                     if (e.target.checked) {
                       setSelectedDonations(paginatedDonations.map(d => d.id));
@@ -300,11 +331,11 @@ export default function DonationsPage() {
               <TableHead className="w-10 px-2 text-center">
                 <span className="sr-only">{dt("دولة المتبرع")}</span>
               </TableHead>
-              <TableHead className="text-start">{dt("المبلغ")}</TableHead>
+              {sortableHeader("المبلغ", "totalAmount")}
               <TableHead className="text-start">{dt("العملة")}</TableHead>
-              <TableHead className="text-start">{dt("النوع")}</TableHead>
-              <TableHead className="text-start">{dt("طريقة الدفع")}</TableHead>
-              <TableHead className="text-start">{dt("التاريخ")}</TableHead>
+              {sortableHeader("النوع", "type")}
+              {sortableHeader("طريقة الدفع", "paymentMethod")}
+              {sortableHeader("التاريخ", "createdAt")}
               <TableHead className="text-start">{dt("المشاريع")}</TableHead>
               <TableHead className="text-center">{dt("الإجراءات")}</TableHead>
             </TableRow>
@@ -331,16 +362,16 @@ export default function DonationsPage() {
   {donation.donor.image ? (
     <img
       src={donation.donor.image}
-      alt={donation.donor.name}
+      alt={donation.donor.name ?? ""}
       className="w-8 h-8 rounded-full"
     />
   ) : (
     <div className="w-8 h-8 rounded-full bg-brand flex items-center justify-center text-white font-medium">
-      {donation.donor.name.charAt(0).toUpperCase()}
+      {(donation.donor.name || donation.donor.email || "?").charAt(0).toUpperCase()}
     </div>
   )}
   <div>
-    <p className="text-sm font-medium">{donation.donor.name}</p>
+    <p className="flex flex-wrap items-center gap-1 text-sm font-medium">{donation.donor.name || "—"}<DonorAccountBadge status={donation.donor.accountStatus} /></p>
     <p className="text-xs text-gray-500">{donation.donor.email}</p>
   </div>
 </div>
@@ -351,7 +382,7 @@ export default function DonationsPage() {
                 </TableCell>
                 <TableCell>{donation.totalAmount.toLocaleString()}</TableCell>
                 <TableCell>{donation.currency}</TableCell>
-                <TableCell>{donation.type === 'ONE_TIME' ? dt("مرة واحدة") : dt("شهري")}</TableCell>
+                <TableCell>{donationCadenceLabel(donation)}</TableCell>
                 <TableCell>{donation.paymentMethod || '—'}</TableCell>
                 <TableCell>
                   {format(new Date(donation.createdAt), 'PPP', { locale: dashDateLocale() })}
@@ -370,18 +401,19 @@ export default function DonationsPage() {
                   <div className="flex justify-center">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={dt("إجراءات")}>
                           <MoreVertical className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>{dt("إجراءات")}</DropdownMenuLabel>
-                        <DropdownMenuItem onClick={() => router.push(`/donations/${donation.id}`)}>
+                        <DropdownMenuItem onClick={() => setViewingDonation(donation)}>
                           <Eye className="w-4 h-4 me-2" />
                           {dt("عرض")}</DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           className="text-red-600"
+                          disabled={deleteLoading}
                           onClick={() => handleDelete(donation.id)}
                         >
                           <Trash2 className="w-4 h-4 me-2" />
@@ -420,6 +452,12 @@ export default function DonationsPage() {
           </div>
         </div>
       </Card>
+      <DonationDetailsDialog
+        open={viewingDonation !== null}
+        onOpenChange={(open) => { if (!open) setViewingDonation(null); }}
+        mode="payment"
+        donation={viewingDonation}
+      />
     </div>
   );
 }
