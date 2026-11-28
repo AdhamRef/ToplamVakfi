@@ -4,6 +4,7 @@ import { dt } from "./i18n";
 
 export type DashboardNavItem = {
   key: DashboardPermissionKey;
+  anyPermissions?: DashboardPermissionKey[];
   title: string;
   href: string;
   /** Rendered in the sidebar and the command palette. */
@@ -23,12 +24,12 @@ export type DashboardNavItem = {
 };
 
 /** Counters the sidebar knows how to fetch. */
-export type DashboardNavBadgeKey = "inboxUnread" | "transferReceiptsPending";
+export type DashboardNavBadgeKey = "inboxUnread" | "transferReceiptsPending" | "subscriptionRequestsOpen";
 
 export type DashboardNavGroup = { group: string; items: DashboardNavItem[] };
 
 // Sidebar Information Architecture  practical, permission-gated sections in a fixed order.
-// Provider setup and operational sync stay under "ربط المنصات والإرسال".
+// Integration setup and supporting donation tools live under Administration.
 //
 // Every item carries its OWN icon. Icons used to be looked up by `key` (the permission key)
 // in DashboardLayoutClient, which meant the six "التواصل" items and the five operations items
@@ -45,6 +46,7 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
     items: [
       { key: "revenue", get title() { return dt("اللوحة الرئيسية"); }, href: "/dashboard", icon: "layoutDashboard", keywords: ["home", "overview", "الرئيسية"] },
       { key: "monthly", get title() { return dt("التبرعات المتكررة"); }, href: "/dashboard/monthly", icon: "repeat", keywords: ["monthly", "recurring", "daily", "weekly", "subscriptions", "اشتراكات", "شهري", "يومي", "جمعة"] },
+      { key: "monthly", get title() { return dt("طلبات إدارة التبرع"); }, href: "/dashboard/subscription-requests", icon: "listChecks", keywords: ["requests", "subscription", "طلبات", "إلغاء", "إيقاف", "تعديل"], badge: "subscriptionRequestsOpen" },
       { key: "bankTransfers", get title() { return dt("التحويلات البنكية"); }, href: "/dashboard/bank-transfers", icon: "landmark", keywords: ["bank", "transfers", "حوالات", "statement", "كشف"] },
       // Receipts donors upload after choosing bank transfer at checkout, waiting on a finance
       // decision. A different queue from the statement importer above: that one starts from the
@@ -54,28 +56,33 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
     ],
   },
   {
-    // Everything an editor publishes to the public site  the fundraising catalogue
-    // (projects, categories, blog, hero slides, ticker) and the settings behind the
-    // homepage sections. Per-item permissions still apply; a staffer sees the rows they hold.
-    get group() { return dt("محتوى الموقع"); },
+    get group() { return dt("المشاريع والتصنيفات"); },
     items: [
-      // The fundraising entries that used to head their own "الحملات والمحتوى" group. One
-      // content group now: projects, categories and the blog are as much site content as
-      // the settings pages below them, and splitting the items across two headings
-      // put related things behind different folds.
       { key: "campaigns", get title() { return dt("المشاريع"); }, href: "/dashboard/campaigns", icon: "heart", keywords: ["projects", "campaigns", "مشاريع"] },
-      { key: "categories", get title() { return dt("الحملات والدول"); }, href: "/dashboard/categories", icon: "globe", keywords: ["categories", "countries", "تصنيفات"] },
+      { key: "categories", get title() { return dt("التصنيفات"); }, href: "/dashboard/categories", icon: "globe", keywords: ["categories", "countries", "تصنيفات"] },
+      { key: "siteContent", get title() { return dt("المشاريع الكبرى"); }, href: "/dashboard/super-categories", icon: "layers", keywords: ["super", "category", "programme", "landing", "أقسام", "برنامج", "عبادا لنا"] },
+    ],
+  },
+  {
+    get group() { return dt("المحتوى التحريري"); },
+    items: [
       { key: "blog", get title() { return dt("المدونة"); }, href: "/dashboard/blog", icon: "penLine", keywords: ["blog", "posts", "مقالات"] },
+      { key: "siteContent", get title() { return dt("الأسئلة الشائعة"); }, href: "/dashboard/faqs", icon: "helpCircle", keywords: ["faq", "أسئلة", "questions", "help"] },
+    ],
+  },
+  {
+    get group() { return dt("الصفحة الرئيسية"); },
+    items: [
+      { key: "siteContent", get title() { return dt("ترتيب الصفحة الرئيسية"); }, href: "/dashboard/homepage-layout", icon: "layoutTemplate", keywords: ["homepage", "home", "layout", "order", "sections", "arrange", "الرئيسية", "ترتيب", "أقسام", "فعاليات", "تزكيات", "أولوية", "priority"] },
       { key: "slides", get title() { return dt("الشرائح"); }, href: "/dashboard/slides", icon: "images", keywords: ["slides", "slider", "hero"] },
+      { key: "siteContent", get title() { return dt("البانرات"); }, href: "/dashboard/urgent-banners", icon: "alertTriangle", keywords: ["urgent", "banner", "banners", "emergency", "طوارئ", "بانر", "بانرات", "عاجل", "شد الرحال", "placement"] },
       { key: "ticker", get title() { return dt("شريط التبرعات"); }, href: "/dashboard/ticker", icon: "ticket", keywords: ["ticker", "marquee"] },
-      { key: "siteContent", get title() { return dt("معرض لقطات من الميدان"); }, href: "/dashboard/gallery", icon: "images", adminOnly: true, keywords: ["gallery", "photos", "images", "field", "email", "معرض", "صور", "لقطات"] },
-      // ── Site settings, all under the one siteContent permission ──
-      // Arranges the homepage: section order and visibility, and which items each rail
-      // picks and how it ranks them. The items themselves are edited in the pages around it.
-      { key: "siteContent", get title() { return dt("ترتيب الصفحة الرئيسية"); }, href: "/dashboard/homepage-layout", icon: "layoutTemplate", keywords: ["homepage", "home", "layout", "order", "sections", "arrange", "الرئيسية", "ترتيب", "أقسام", "أولوية", "priority"] },
-      { key: "siteContent", get title() { return dt("التبرع السريع"); }, href: "/dashboard/quick-donation", icon: "heartHandshake", keywords: ["quick", "donation", "donate", "amounts", "presets", "سريع", "مبالغ", "مقترحة", "dock"] },
-      // The basket's own steps: the "support the team" switch and amounts, and the
-      // cross-sell campaigns offered under the rows  none of it per campaign.
+    ],
+  },
+  {
+    get group() { return dt("إعدادات المحتوى والتبرعات"); },
+    items: [
+      { key: "siteContent", anyPermissions: ["siteContent", "blog", "campaigns", "categories"], get title() { return dt("مركز SEO والترجمات"); }, href: "/dashboard/seo-pages", icon: "globe", keywords: ["seo", "editorial", "weekly", "translation", "metadata", "pages", "مقال", "ترجمة", "فهرسة", "بحث"] },
       { key: "campaigns", get title() { return dt("إعدادات السلة"); }, href: "/dashboard/cart-settings", icon: "shoppingCart", keywords: ["cart", "basket", "السلة", "team", "support", "دعم", "الفريق", "upsell", "suggestions", "مقترحات", "amounts", "مبالغ"] },
     ],
   },
@@ -86,7 +93,7 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
       // has been removed along with the whole التشغيل section. What remains below is the part of
       // التواصل that is not operations: the template/trigger editor and the send log.
       // Previously unreachable (no nav entry, no inbound link) despite being fully built with
-      // working APIs. Titled "قوالب البريد والمحفّزات" rather than "القوالب" to distinguish it
+      // working APIs. Titled "القوالب والمحفّزات" rather than "القوالب" to distinguish it
       // from the communication-campaign templates directly above  it is a different page that
       // owns the email/WhatsApp templates AND the message triggers, including the
       // DONATION_LAPSED reminder.
@@ -96,47 +103,43 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
       { key: "messages", get title() { return dt("البريد الإلكتروني"); }, href: "/dashboard/communication/email", icon: "mail", keywords: ["email", "بريد", "elastic"] },
       { key: "messages", get title() { return dt("واتساب"); }, href: "/dashboard/communication/whatsapp", icon: "messageCircle", keywords: ["whatsapp", "واتساب", "meta"] },
       // Replies were counted by the sidebar badge long before there was a screen to open.
-      { key: "messages", get title() { return dt("محادثات واتساب"); }, href: "/dashboard/communication/inbox", icon: "messageCircle", keywords: ["inbox", "replies", "صندوق", "ردود", "محادثات", "conversations"] },
       { key: "messages", get title() { return dt("الرسائل النصية"); }, href: "/dashboard/communication/sms", icon: "messageSquare", keywords: ["sms", "نصية", "netgsm", "brevo"] },
-      { key: "templates", get title() { return dt("قوالب البريد والمحفّزات"); }, href: "/dashboard/templates", icon: "mail", keywords: ["email", "triggers", "محفزات"] },
+      { key: "messages", get title() { return dt("الرسائل الواردة"); }, href: "/dashboard/inbox", icon: "inbox", keywords: ["inbox", "inbound", "contact", "واردة", "زوار", "تواصل"], badge: "inboxUnread" },
+      { key: "templates", get title() { return dt("القوالب والمحفّزات"); }, href: "/dashboard/templates", icon: "mail", keywords: ["email", "whatsapp", "sms", "templates", "triggers", "قوالب", "محفزات"] },
       // Was the second tab of /dashboard/messages, behind a page that defaults to the outbound
       // log  so visitor mail had no sidebar entry and no command-palette hit. It is inbound
       // human correspondence, not send telemetry, and belongs beside the channels, not inside them.
-      { key: "badges", get title() { return dt("الشارات"); }, href: "/dashboard/badges", icon: "award", keywords: ["badges"] },
+      { key: "badges", get title() { return dt("تصنيفات المتبرعين"); }, href: "/dashboard/badges", icon: "award", keywords: ["donor categories", "donor lists", "badges", "قوائم المتبرعين"] },
       // The flat outbound send log (/dashboard/messages) is gone. Per-channel delivery detail lives
       // in البريد الإلكتروني / واتساب / الرسائل النصية above.
-      { key: "messages", get title() { return dt("الرسائل الواردة"); }, href: "/dashboard/inbox", icon: "inbox", keywords: ["inbox", "inbound", "contact", "واردة", "زوار", "تواصل"], badge: "inboxUnread" },
     ],
   },
   {
     get group() { return dt("التسويق"); },
     items: [
+      { key: "platformConnections", get title() { return dt("تحليلات Google Analytics"); }, href: "/dashboard/google-analytics", icon: "barChart", keywords: ["google analytics", "analytics", "ga4", "visitors", "pages", "traffic", "تحليلات", "زوار", "إحصاءات"] },
+      { key: "platformConnections", get title() { return dt("إدارة Google Search"); }, href: "/dashboard/marketing/google-search", icon: "target", keywords: ["google ads", "search", "keywords", "جوجل", "كلمات", "حملات البحث"] },
       // The overview, أداء الحملات and التوصيات pages were removed; what is left is the part of
       // التسويق that owns real, first-party data: our own links and our own tracking.
       { key: "referrals", get title() { return dt("الروابط والإسناد"); }, href: "/dashboard/marketing/attribution", icon: "link", keywords: ["attribution", "referrals", "links", "utm"] },
       { key: "pixels", get title() { return dt("التتبع والتحويلات"); }, href: "/dashboard/marketing/tracking", icon: "target", keywords: ["tracking", "pixels", "conversions", "capi"] },
-    ],
-  },
-  {
-    get group() { return dt("ربط المنصات والإرسال"); },
-    items: [
-      // The overview, الحسابات الإعلانية, Webhooks and سجلات المنصات pages were removed. The three
-      // pages left are the ones that configure something: pixels, providers, and the health check.
-      { key: "platformConnections", get title() { return dt("بكسلات التتبع"); }, href: "/dashboard/platform-connections/tracking", icon: "radar", keywords: ["pixels", "meta", "tiktok", "snap"] },
-      { key: "platformConnections", get title() { return dt("مزودو التواصل والإرسال"); }, href: "/dashboard/platform-connections/communication", icon: "server", keywords: ["providers", "meta", "elastic email", "brevo", "netgsm", "whatsapp", "sms", "email"] },
-      { key: "platformConnections", get title() { return dt("فحص الاتصال"); }, href: "/dashboard/platform-connections/health", icon: "heartPulse", keywords: ["health", "status", "diagnostics"] },
-      // No dedicated "telegram" permission key exists, and inventing one would need a matching
-      // grant UI. It is an outbound integration, so it sits under platformConnections with the
-      // other providers. Donation notifications depend on this page being configurable.
-      { key: "platformConnectionsAdmin", get title() { return dt("تيليجرام"); }, href: "/dashboard/telegram", icon: "send", keywords: ["telegram", "bot", "notifications"], adminOnly: true },
+      { key: "referrals", get title() { return dt("صفحات جمع التبرعات والإحالات"); }, href: "/dashboard/referrals", icon: "heartHandshake", keywords: ["fundraisers", "referral pages", "إحالات", "جمع التبرعات"] },
     ],
   },
   {
     get group() { return dt("الإدارة"); },
     items: [
+      { key: "platformConnections", get title() { return dt("بكسلات التتبع"); }, href: "/dashboard/platform-connections/tracking", icon: "radar", keywords: ["pixels", "meta", "tiktok", "snap"] },
+      { key: "platformConnections", get title() { return dt("مزودو التواصل والإرسال"); }, href: "/dashboard/platform-connections/communication", icon: "server", keywords: ["providers", "meta", "elastic email", "brevo", "netgsm", "whatsapp", "sms", "email"] },
+      { key: "platformConnections", get title() { return dt("فحص الاتصال"); }, href: "/dashboard/platform-connections/health", icon: "heartPulse", keywords: ["health", "status", "diagnostics"] },
+      { key: "platformConnectionsAdmin", get title() { return dt("تيليجرام"); }, href: "/dashboard/telegram", icon: "send", keywords: ["telegram", "bot", "notifications"], adminOnly: true },
+      { key: "siteContent", get title() { return dt("التبرع السريع"); }, href: "/dashboard/quick-donation", icon: "heartHandshake", keywords: ["quick", "donation", "donate", "amounts", "presets", "سريع", "مبالغ", "مقترحة", "dock"] },
+      { key: "siteContent", get title() { return dt("الشهادات"); }, href: "/dashboard/certificates", icon: "award", keywords: ["certificate", "certificates", "receipt", "waqf", "thanks", "شهادة", "شهادات", "إهداء", "إيصال", "وقف", "شكر"] },
+      { key: "siteContent", get title() { return dt("معرض لقطات من الميدان"); }, href: "/dashboard/gallery", icon: "images", adminOnly: true, keywords: ["gallery", "photos", "images", "field", "email", "معرض", "صور", "لقطات"] },
       { key: "team", get title() { return dt("الفريق"); }, href: "/dashboard/users/team", icon: "userCog", keywords: ["team", "staff", "permissions", "صلاحيات"] },
       { key: "generalSettings", get title() { return dt("الإعدادات"); }, href: "/dashboard/general/payment-gateways", icon: "settings", keywords: ["settings", "payment", "gateways", "stripe"] },
       { key: "generalSettings", get title() { return dt("تجديدات الخدمات"); }, href: "/dashboard/renewals", icon: "repeat", adminOnly: true, keywords: ["renewal", "subscription", "billing", "expiry", "تجديد", "اشتراك", "دفع"] },
+      { key: "logs", get title() { return dt("الأمان وسجل الوصول"); }, href: "/dashboard/security", icon: "shield", adminOnly: true, keywords: ["security", "ip", "country", "block", "حظر", "أمان"] },
       { key: "logs", get title() { return dt("سجلات النظام"); }, href: "/dashboard/logs", icon: "scrollText", keywords: ["logs", "audit", "system"] },
     ],
   },
@@ -182,9 +185,10 @@ export const DASHBOARD_PERMISSION_ROWS: {
   { key: "monthly", get group() { return dt("الرئيسية"); }, get title() { return dt("التبرعات المتكررة"); } },
   // One grant for the whole finance desk: the statement importer and the donor-receipt queue.
   { key: "bankTransfers", get group() { return dt("الرئيسية"); }, get title() { return dt("التحويلات البنكية وإيصالات التحويل"); } },
+  // Separate from siteContent: these rows are where donors send money (IBAN/SWIFT).
   { key: "donors", get group() { return dt("الرئيسية"); }, get title() { return dt("المتبرعون"); } },
   { key: "campaigns", get group() { return dt("محتوى الموقع"); }, get title() { return dt("المشاريع"); } },
-  { key: "categories", get group() { return dt("محتوى الموقع"); }, get title() { return dt("الحملات والدول"); } },
+  { key: "categories", get group() { return dt("محتوى الموقع"); }, get title() { return dt("التصنيفات"); } },
   { key: "blog", get group() { return dt("محتوى الموقع"); }, get title() { return dt("المدونة"); } },
   // P3-2: these five keys were valid in DASHBOARD_PERMISSION_KEYS and enforced by the API
   // guards, but appeared in NO grant UI  so they could never actually be granted, and a user
@@ -194,12 +198,12 @@ export const DASHBOARD_PERMISSION_ROWS: {
   { key: "ticker", get group() { return dt("محتوى الموقع"); }, get title() { return dt("شريط التبرعات"); } },
   // One key for the whole "محتوى الموقع" group. Was enforced by every /api/* content route and
   // shown in the nav, but absent here  the same P3-2 shape: valid, checked, and ungrantable.
-  { key: "siteContent", get group() { return dt("محتوى الموقع"); }, get title() { return dt("محتوى الموقع (ترتيب الرئيسية، التبرع السريع…)"); } },
+  { key: "siteContent", get group() { return dt("محتوى الموقع"); }, get title() { return dt("محتوى الموقع (قصص، فيديو، تقارير، أسئلة…)"); } },
   // Group was "التشغيل / التواصل"; التشغيل no longer exists, so these two are plain التواصل.
-  { key: "templates", get group() { return dt("التواصل"); }, get title() { return dt("قوالب البريد والمحفّزات"); } },
+  { key: "templates", get group() { return dt("التواصل"); }, get title() { return dt("القوالب والمحفّزات"); } },
   // The outbound send log page is gone; `messages` now grants the inbox and the per-channel
   // communication pages, which all check the same key.
-  { key: "badges", get group() { return dt("التواصل"); }, get title() { return dt("الشارات"); } },
+  { key: "badges", get group() { return dt("التواصل"); }, get title() { return dt("تصنيفات المتبرعين"); } },
   { key: "messages", get group() { return dt("التواصل"); }, get title() { return dt("الرسائل الواردة والتواصل"); } },
   // No sidebar item carries `ads` any more  the marketing overview, performance and
   // recommendations pages were removed. The key stays grantable because the route guard still

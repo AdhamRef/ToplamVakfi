@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import axios from "axios";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { Dialog, DialogOverlay, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
@@ -24,6 +24,7 @@ import {
 import { toast } from "react-hot-toast";
 import { LOCALE_LABELS } from "@/lib/locales";
 import {
+  Trash2,
   Users,
   Search,
   Pencil,
@@ -35,7 +36,6 @@ import {
   UserCircle,
   Mail,
   MessageCircle,
-  BadgeCheck,
 } from "lucide-react";
 import { SendTemplateDialog, type SendTarget } from "@/components/dashboard/SendTemplateDialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -64,6 +64,10 @@ import type { UserProfileCardData } from "@/lib/dashboard/user-profile-card";
 import { resolveUserCountry } from "@/lib/dashboard/resolve-user-country";
 import { dashDir, dashIntl, dt, dtx } from "@/lib/dashboard/i18n";
 
+import { TeamPermissionPicker } from "@/components/dashboard/TeamPermissionPicker";
+import { DonorProfileEditor } from "@/components/dashboard/DonorProfileEditor";
+import { DonorAccountBadge } from "@/components/dashboard/DonorAccountBadge";
+
 const PAGE_SIZE = 10;
 
 type UserRow = UserProfileCardData;
@@ -77,6 +81,8 @@ interface BadgeOption {
 
 type Scope = "donors" | "team";
 
+function invalidateRequest(request: { current: number }) { request.current++; }
+
 export default function UsersManagement({ scope }: { scope: Scope }) {
   const { data: session } = useSession();
   const isFullAdmin = session?.user?.role === "ADMIN";
@@ -86,15 +92,27 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
   const { convertToCurrency } = useCurrency();
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState(false);
+  const [listLoaded, setListLoaded] = useState(false);
+  const [registeredError, setRegisteredError] = useState(false);
   const [total, setTotal] = useState(0);
+  const [registeredTotal, setRegisteredTotal] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [memberToDelete, setMemberToDelete] = useState<UserRow | null>(null);
+  const [deleteText, setDeleteText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [permissionSaving, setPermissionSaving] = useState(false);
+  const [profileToEdit, setProfileToEdit] = useState<UserRow | null>(null);
   const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
   const { openUserProfileCard } = useViewUserProfile();
 
-  const [search, setSearch] = useState("");
-  const [searchInput, setSearchInput] = useState("");
+  const searchParams = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
+  const [searchInput, setSearchInput] = useState(() => searchParams.get("q") ?? "");
+  const [accountFilter, setAccountFilter] = useState("all");
+  const usersRequest = useRef(0);
   const [preferredLangFilter, setPreferredLangFilter] = useState<string>("all");
   const [badgeFilter, setBadgeFilter] = useState<string>("all");
   const [genderFilter, setGenderFilter] = useState<GenderFilterValue>("all");
@@ -114,36 +132,64 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
 
   const fetchUsers = useCallback(
     async (pageNum: number, append: boolean) => {
-      if (pageNum === 1) setLoading(true);
+      const requestId = ++usersRequest.current;
+      if (pageNum === 1) { setLoading(true); setSelectedUserIds(new Set()); setListLoaded(false); }
       else setLoadingMore(true);
+      setListError(false);
       try {
         const params = new URLSearchParams();
         params.set("scope", scope);
+        params.set("includeRegisteredCount", "0");
         params.set("page", String(pageNum));
         params.set("limit", String(PAGE_SIZE));
         params.set("sortBy", sortBy);
         params.set("sortOrder", sortOrder);
         if (search) params.set("search", search);
+        if (scope === "donors" && accountFilter !== "all") params.set("accountStatus", accountFilter);
         if (preferredLangFilter && preferredLangFilter !== "all")
           params.set("preferredLang", preferredLangFilter);
         if (scope === "donors" && badgeFilter && badgeFilter !== "all")
           params.set("badgeId", badgeFilter);
         if (genderFilter !== "all") params.set("gender", genderFilter);
         applyAgeBracketParams(params, ageFilter);
-        const res = await axios.get(`/api/users?${params}`);
-        const list = res.data?.users ?? [];
+        const res = await axios.get(`/api/users?${params}`, { timeout: 15000 });
+        if (requestId !== usersRequest.current) return;
+        if (!Array.isArray(res.data?.users) || !Number.isInteger(res.data?.pagination?.total) || res.data.pagination.total < 0) throw new Error("Invalid user list");
+        const list = res.data.users;
         setUsers((prev) => (append ? [...prev, ...list] : list));
         setTotal(res.data?.pagination?.total ?? 0);
-      } catch (err) {
-        console.error("Error fetching users:", err);
+        setListLoaded(true);
+      } catch {
+        if (requestId !== usersRequest.current) return;
+        if (append) setPage(previous => Math.max(1, previous - 1));
+        setListError(true);
+        setSendDialog(previous => ({ ...previous, open: false }));
+        console.error("Error fetching users");
         toast.error(dt("فشل في تحميل المستخدمين"));
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (requestId === usersRequest.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
-    [scope, search, preferredLangFilter, badgeFilter, genderFilter, ageFilter, sortBy, sortOrder]
+    [scope, search, preferredLangFilter, badgeFilter, genderFilter, ageFilter, sortBy, sortOrder, accountFilter]
   );
+
+  const registeredRequest = useRef(0);
+  const loadRegisteredTotal = useCallback(async () => {
+    if (scope !== "donors") return;
+    const request = ++registeredRequest.current;
+    setRegisteredError(false);
+    try {
+      const response = await axios.get("/api/users?scope=donors&summary=registered", { timeout: 45000 }); // the count can take >15 s (UI/UX review: "unavailable")
+      if (request !== registeredRequest.current) return;
+      const count = response.data?.registeredDonorsTotal;
+      if (!Number.isInteger(count) || count < 0) throw new Error("Invalid registered count");
+      setRegisteredTotal(count);
+    } catch { if (request === registeredRequest.current) setRegisteredError(true); }
+  }, [scope]);
+  useEffect(() => { void loadRegisteredTotal(); return () => invalidateRequest(registeredRequest); }, [loadRegisteredTotal]);
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput.trim()), 400);
@@ -152,7 +198,8 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
 
   useEffect(() => {
     setPage(1);
-    fetchUsers(1, false);
+    void fetchUsers(1, false);
+    return () => invalidateRequest(usersRequest);
   }, [search, preferredLangFilter, badgeFilter, genderFilter, ageFilter, sortBy, sortOrder, fetchUsers]);
 
   useEffect(() => {
@@ -173,7 +220,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
 
   const handleEditClick = (user: UserRow) => {
     setSelectedUser({ ...user });
-    setEditPermissions(user.dashboardPermissions ?? []);
+    setEditPermissions([...(user.dashboardPermissions ?? []).filter(key => key !== "users"), ...((user.dashboardPermissions ?? []).includes("users") ? ["donors", "team", "logs"] : [])]);
     setIsDialogOpen(true);
   };
 
@@ -183,14 +230,8 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
     setEditPermissions([]);
   };
 
-  const toggleEditPermission = (key: string) => {
-    setEditPermissions((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
-  };
-
   const handleUserAuthoritySave = async () => {
-    if (!selectedUser) return;
+    if (!selectedUser || permissionSaving) return;
     const hasDashboardPagePermission = editPermissions.some((key) =>
       DASHBOARD_PERMISSION_ROWS.some((row) => row.key === key)
     );
@@ -198,44 +239,44 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
       toast.error(dt("اختر صفحة واحدة على الأقل من لوحة التحكم لعضو الطاقم"));
       return;
     }
+    setPermissionSaving(true);
     try {
-      const payload: { role: string; dashboardPermissions?: string[] } = {
-        role: selectedUser.role,
+      const payload: { role: string; dashboardPermissions?: string[]; updatedAt?: string } = {
+        role: selectedUser.role, updatedAt: selectedUser.updatedAt ?? undefined,
       };
       if (selectedUser.role === "STAFF") {
         payload.dashboardPermissions = editPermissions;
       }
       await axios.put(`/api/users/${selectedUser.id}`, payload);
       toast.success(dt("تم حفظ الصلاحيات بنجاح"));
-      if (scope === "team") {
-        setUsers((prev) =>
-          prev.map((u) =>
-            u.id === selectedUser.id
-              ? {
-                  ...u,
-                  role: selectedUser.role,
-                  dashboardPermissions:
-                    selectedUser.role === "STAFF" ? [...editPermissions] : [],
-                }
-              : u
-          )
-        );
-      } else {
-        fetchUsers(1, false);
-        setPage(1);
-      }
+      // Reload the authoritative row and revision; a second edit must not submit
+      // the previous timestamp, and a demoted member must leave the team list.
+      await fetchUsers(1, false);
+      setPage(1);
       handleDialogClose();
     } catch (err) {
       console.error("Error updating user:", err);
       toast.error(dt("فشل في تحديث المستخدم"));
-    }
+    } finally { setPermissionSaving(false); }
+  };
+  const deleteMember = async () => {
+    if (!memberToDelete || deleting || deleteText !== (memberToDelete.name || memberToDelete.email || memberToDelete.id)) return;
+    setDeleting(true);
+    try {
+      await axios.delete(`/api/users/${memberToDelete.id}`);
+      setMemberToDelete(null); setDeleteText(""); setPage(1); await fetchUsers(1, false); if (scope === "donors") void loadRegisteredTotal();
+      toast.success(dt("تم حذف حساب العضو مع الاحتفاظ بسجلاته المالية"));
+    } catch (error) {
+      const code = axios.isAxiosError(error) ? error.response?.data?.error : null;
+      toast.error(code === "ACTIVE_SUBSCRIPTIONS" ? dt("لدى العضو اشتراكات نشطة؛ ألغها من قسم التبرعات الدورية أولًا.") : code === "ADMIN_ACCOUNT_CHANGE_ROLE_FIRST" ? dt("غيّر دور المدير أولًا قبل حذف حسابه.") : dt("تعذر حذف العضو؛ لم تتغير القائمة."));
+    } finally { setDeleting(false); }
   };
 
   const pageTitle =
     scope === "donors" ? dt("المتبرعين") : dt("فريق العمل");
   const pageSubtitle =
     scope === "donors"
-      ? dt("عرض المتبرعين، الشارات، والتبرعات (تعديل الأدوار للمدير فقط)")
+      ? dt("إدارة بيانات المتبرعين والشارات والتبرعات")
       : dt("المدراء وأعضاء الطاقم  المدراء يظهرون أولًا؛ لا يظهر حسابك الحالي في القائمة");
 
   const toggleSelectUser = (id: string) => {
@@ -263,10 +304,12 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
     return "$" + (typeof n === "number" ? n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : "0");
   };
 
-  const hasMore = users.length < total && !loadingMore;
+  const listReady = listLoaded && !listError && !loading;
+  const hasMore = listReady && users.length < total && !loadingMore;
 
   const hasActiveFilters =
     search !== "" ||
+    (scope === "donors" && accountFilter !== "all") ||
     preferredLangFilter !== "all" ||
     badgeFilter !== "all" ||
     genderFilter !== "all" ||
@@ -274,27 +317,13 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
 
   const resetFilters = () => {
     setSearchInput("");
+    setAccountFilter("all");
     setPreferredLangFilter("all");
     setBadgeFilter("all");
     setGenderFilter("all");
     setAgeFilter("all");
   };
 
-  if (loading && users.length === 0) {
-    return (
-      <div className="min-h-0" dir={dashDir()}>
-        <div className="space-y-6 p-4 md:p-6 max-w-[1600px] mx-auto">
-          <div className="h-10 w-64 bg-slate-200 rounded animate-pulse" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-24 rounded-lg bg-slate-200 animate-pulse" />
-            ))}
-          </div>
-          <div className="h-64 rounded-lg bg-slate-200 animate-pulse" />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-0" dir={dashDir()}>
@@ -308,15 +337,21 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
           </p>
         </header>
 
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {listError ? <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <span>{dt("فشل في تحميل المستخدمين")}{users.length ? " · " + dt("تعذّر تحديث القائمة الآن؛ المعروض هو آخر بيانات ناجحة.") : ""}</span>
+          <Button variant="outline" size="sm" onClick={() => { setPage(1); void fetchUsers(1, false); }}>{dt("إعادة المحاولة")}</Button>
+        </div> : null}
+        <section className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${scope === "donors" ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
+          {scope === "donors" ? <Card className="border border-sky-100 shadow-sm"><div className="p-5 text-start"><p className="text-xs font-medium text-slate-500">{dt("المتبرعون الذين لديهم حساب مسجل")}</p><p className="mt-2 text-xl font-bold tabular-nums">{registeredTotal === null || registeredError ? dt("غير متاح") : registeredTotal.toLocaleString()}</p><p className="mt-1 text-xs text-slate-500">{dt("إجمالي الحسابات المسجلة في الموقع، مستقل عن فلاتر القائمة.")}</p>{registeredError ? <div role="alert" className="mt-2 text-xs text-red-700"><span>{dt("تعذر تحميل البيانات")}</span><button type="button" className="ms-2 underline" onClick={() => void loadRegisteredTotal()}>{dt("إعادة المحاولة")}</button></div> : null}</div></Card> : null}
+
           <Card className="border border-border shadow-sm" dir={dashDir()}>
             <div className="p-5 flex items-start gap-4">
               <div className="p-2.5 rounded-lg shrink-0 bg-brand-orange/8 text-brand-orange border border-brand-orange/20">
                 <Users className="w-5 h-5" />
               </div>
               <div className="min-w-0 text-start">
-                <p className="text-xs font-medium text-slate-500">{dt("إجمالي المستخدمين")}</p>
-                <p className="text-xl font-bold text-slate-900 tabular-nums">{total}</p>
+                <p className="text-xs font-medium text-slate-500">{dt("المطابقون للتصفية")}</p>
+                <p className="text-xl font-bold text-slate-900 tabular-nums">{listReady ? total : "—"}</p>
               </div>
             </div>
           </Card>
@@ -327,7 +362,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
               </div>
               <div className="min-w-0 text-start">
                 <p className="text-xs font-medium text-slate-500">{dt("المستخدمين المعروضين")}</p>
-                <p className="text-xl font-bold text-slate-900 tabular-nums">{users.length}</p>
+                <p className="text-xl font-bold text-slate-900 tabular-nums">{listReady ? users.length : "—"}</p>
               </div>
             </div>
           </Card>
@@ -342,9 +377,9 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
           <CardContent className="pt-0 space-y-4" dir={dashDir()}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-2 text-start">
-                <label className="text-[11px] font-medium text-slate-500">{dt("بحث (اسم أو بريد)")}</label>
+                <label htmlFor="directory-search" className="text-[11px] font-medium text-slate-500">{dt("بحث (اسم أو بريد)")}</label>
         <Input
-                  placeholder={dt("بحث...")}
+                  id="directory-search" placeholder={dt("بحث...")}
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   className="w-full h-9 text-xs rounded-lg border-slate-200 bg-slate-50"
@@ -403,6 +438,13 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                 />
               </div>
               )}
+              {scope === "donors" && <label className="space-y-2 text-start text-[11px] font-medium text-slate-500">
+                <span>{dt("نوع الحساب")}</span>
+                <select value={accountFilter} onChange={event => setAccountFilter(event.target.value)} className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs">
+                  <option value="all">{dt("الكل")}</option><option value="MEMBER">{dt("عضو مسجل")}</option>
+                  <option value="GUEST">{dt("زائر")}</option><option value="UNKNOWN">{dt("غير محدد")}</option>
+                </select>
+              </label>}
               <div className="space-y-2 text-start">
                 <label className="text-[11px] font-medium text-slate-500">{dt("ترتيب حسب")}</label>
                 <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
@@ -450,7 +492,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                 <span className="text-sm text-slate-700">
                   {selectedUserIds.size > 0
                     ? dt("تم اختيار {0} مستخدم", [selectedUserIds.size])
-                    : dt("إرسال للنتائج المُصفّاة الحالية ({0})", [total])}
+                    : listReady ? dt("إرسال للنتائج المُصفّاة الحالية ({0})", [total]) : dt("غير متاح")}
                 </span>
                 <div className="flex items-center gap-2 flex-wrap">
                   {selectedUserIds.size > 0 && (
@@ -466,7 +508,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                     <Button
                       size="sm"
                       onClick={() => setSendDialog({ open: true, channel: "email" })}
-                      disabled={total === 0}
+                      disabled={!listReady || total === 0}
                       className="gap-2 bg-brand hover:bg-brand/90"
                     >
                       <Mail className="w-4 h-4" /> {dt(" إرسال بريد")}</Button>
@@ -477,6 +519,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                     <Button
                       size="sm"
                       onClick={() => router.push("/dashboard/communication/whatsapp")}
+                      disabled={!listReady || total === 0}
                       className="gap-2 bg-[#25D366] hover:bg-[#25D366]/90 text-white"
                     >
                       <MessageCircle className="w-4 h-4" /> {dt(" واتساب من مركز التواصل")}</Button>
@@ -505,7 +548,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                     <div key={i} className="h-12 animate-pulse rounded-lg border border-slate-200 bg-slate-100" />
                   ))}
                 </div>
-              ) : users.length === 0 ? (
+              ) : listError && users.length === 0 ? <div className="p-6 text-sm text-slate-600">{dt("غير متاح")}</div> : users.length === 0 ? (
                 <EmptyState
                   icon={Users}
                   title={dt("لا يوجد مستخدمين مطابقين")}
@@ -523,6 +566,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                     <tr className="border-b border-slate-200 bg-slate-50/80 text-slate-700">
                       <th className="w-10 px-3 py-2.5">
                         <Checkbox
+                          disabled={!listReady}
                           checked={isAllDisplayedSelected}
                           onCheckedChange={(checked: boolean | "indeterminate") => selectAllDisplayed(checked === true)}
                           aria-label={dt("تحديد الكل")}
@@ -571,6 +615,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                           <td className="px-3 py-2.5">
                             <Checkbox
                               checked={selected}
+                              disabled={!listReady}
                               onCheckedChange={() => toggleSelectUser(u.id)}
                               aria-label={dt("تحديد {0}", [u.name || u.email])}
                             />
@@ -587,20 +632,9 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                                 </AvatarFallback>
                               </Avatar>
                               <div className="min-w-0">
-                                {/* The check marks a donor who has used this site themselves 
-                                    signed in, verified their email or given through checkout.
-                                    Donors imported from the old site who have not come back yet
-                                    show without it. */}
                                 <p className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-slate-900">
                                   <span className="truncate">{u.name ?? dt("بلا اسم")}</span>
-                                  {u.verifiedAt ? (
-                                    <BadgeCheck
-                                      className="h-3.5 w-3.5 shrink-0 fill-sky-500 text-white"
-                                      aria-label={dt("حساب مُفعّل")}
-                                    >
-                                      <title>{dt("حساب مُفعّل منذ {0}", [new Date(u.verifiedAt).toLocaleDateString(dashIntl("ar-EG"), { dateStyle: "medium" })])}</title>
-                                    </BadgeCheck>
-                                  ) : null}
+                                  {scope === "donors" && <DonorAccountBadge status={u.accountStatus} />}
                                 </p>
                                 <p className="truncate text-[11px] text-slate-500" title={u.email ?? undefined}>
                                   {u.email ?? u.phone ?? "—"}
@@ -677,7 +711,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                               {(u.badgeIds ?? []).map((bid) => {
                                 const badge = badges.find((b) => b.id === bid);
                                 if (!badge) return null;
-                                const label = badge.translatedName || badge.name;
+                                const label = badge.name;
                                 return (
                                   <span
                                     key={bid}
@@ -745,13 +779,15 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                           </td>
 
                           <td className="px-3 py-2.5 text-end">
-                            <DropdownMenu>
+                            {/* Dialogs opened from this menu own the modal background lock. */}
+                            <DropdownMenu modal={false}>
                               <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="outline" className="gap-1 rounded-full">
+                                <Button disabled={!listReady} size="sm" variant="outline" aria-label={dt("الإجراءات")} className="gap-1 rounded-full">
                                   <MoreHorizontal className="w-4 h-4" />
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="start" className="min-w-[160px]">
+                              {scope === "donors" && canOpenCommunication && <DropdownMenuItem onClick={() => router.push(`/dashboard/users/donors/${u.id}/communication`)}><MessageCircle className="w-4 h-4 me-2" />{dt("سجل الرسائل")}</DropdownMenuItem>}
                               <DropdownMenuItem onClick={() => openUserProfileCard(u)}>
                                   <UserCircle className="w-4 h-4 me-2" />
                                   {dt("عرض الملف")}</DropdownMenuItem>
@@ -767,13 +803,17 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                                     <Pencil className="w-4 h-4 me-2" />
                                     {dt("تعديل الصلاحيات")}</DropdownMenuItem>
                                 )}
-                                {scope === "donors" &&
-                                  u.role === "DONOR" &&
-                                  isFullAdmin && (
-                                  <DropdownMenuItem onClick={() => handleEditClick(u)}>
-                                    <Pencil className="w-4 h-4 me-2" />
-                                    {dt("تعديل الصلاحيات")}</DropdownMenuItem>
+                                {isFullAdmin && (
+                                  <DropdownMenuItem onClick={() => setProfileToEdit(u)}>
+                                    <Pencil className="w-4 h-4 me-2" />{dt("تعديل بيانات العضو")}
+                                  </DropdownMenuItem>
                                 )}
+                                {scope === "donors" && u.role === "DONOR" && isFullAdmin && (
+                                  <DropdownMenuItem onClick={() => handleEditClick(u)}>
+                                    <Pencil className="w-4 h-4 me-2" />{dt("تعديل الصلاحيات")}
+                                  </DropdownMenuItem>
+                                )}
+                                {isFullAdmin && u.id !== session?.user?.id && <DropdownMenuItem className="text-red-700" onClick={() => { setMemberToDelete(u); setDeleteText(""); }}><Trash2 className="me-2 h-4 w-4" />{dt("حذف العضو")}</DropdownMenuItem>}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </td>
@@ -806,9 +846,13 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
         </section>
       </div>
 
-      <Dialog open={isDialogOpen} onOpenChange={(open) => !open && handleDialogClose()}>
-        <DialogOverlay className="fixed inset-0 bg-black/50" />
-        <DialogContent className="fixed top-1/2 left-1/2 w-[calc(100%-2rem)] max-w-lg max-h-[min(90vh,640px)] overflow-y-auto p-4 sm:p-6 transform -translate-x-1/2 -translate-y-1/2 bg-card text-card-foreground border border-border rounded-lg shadow-lg" dir={dashDir()}>
+      {profileToEdit && <DonorProfileEditor adminMember key={profileToEdit.id} user={profileToEdit} canEditEmail={isFullAdmin}
+        onClose={() => setProfileToEdit(null)} onSaved={() => { setPage(1); void fetchUsers(1, false); }} />}
+      <Dialog open={Boolean(memberToDelete)} onOpenChange={open => { if (!open && !deleting) setMemberToDelete(null); }}>
+        <DialogContent dir={dashDir()}><DialogTitle>{dt("حذف العضو")}</DialogTitle><p className="text-sm leading-7">{dt("سيُغلق الحساب وتُحذف بياناته الشخصية وإمكانية دخوله. تبقى التبرعات والإيصالات والسجلات المالية. لا يمكن التراجع عن هذا الإجراء.")}</p><label className="text-sm">{dt("اكتب اسم العضو للتأكيد: {0}", [memberToDelete?.name || memberToDelete?.email || memberToDelete?.id || ""])}<Input value={deleteText} disabled={deleting} onChange={event => setDeleteText(event.target.value)} /></label><div className="flex gap-2"><Button variant="outline" disabled={deleting} onClick={() => setMemberToDelete(null)}>{dt("إلغاء")}</Button><Button variant="destructive" disabled={deleting || deleteText !== (memberToDelete?.name || memberToDelete?.email || memberToDelete?.id)} onClick={deleteMember}>{deleting ? dt("جار الحذف…") : dt("حذف العضو")}</Button></div></DialogContent>
+      </Dialog>
+      <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!open && !permissionSaving) handleDialogClose(); }}>
+        <DialogContent className="fixed top-1/2 left-1/2 w-[calc(100%_-_2rem)] max-w-3xl max-h-[min(90vh,640px)] overflow-y-auto p-4 sm:p-6 transform -translate-x-1/2 -translate-y-1/2 bg-card text-card-foreground border border-border rounded-lg shadow-lg" dir={dashDir()}>
           <DialogTitle className="text-lg font-bold text-foreground">{dt("تعديل الدور والصلاحيات")}</DialogTitle>
           {selectedUser && (
             <div className="space-y-4 mt-4">
@@ -819,6 +863,7 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                 <label className="text-sm font-medium">{dt("الدور")}</label>
                 <Select
                   value={selectedUser.role}
+                  disabled={permissionSaving}
                   onValueChange={(v) => {
                     setSelectedUser({ ...selectedUser, role: v });
                     if (v !== "STAFF") setEditPermissions([]);
@@ -834,67 +879,15 @@ export default function UsersManagement({ scope }: { scope: Scope }) {
                   </SelectContent>
                 </Select>
               </div>
-              {selectedUser.role === "STAFF" && (
-                <>
-                  <div className="space-y-2 rounded-lg border border-border p-3 bg-muted/40">
-                    <p className="text-sm font-medium">{dt("حملات لوحة التحكم")}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {dt("فعّل كل حملة يحق لهذا المستخدم الدخول إليه. بدون تفعيل لا يظهر في القائمة الجانبية.")}</p>
-                    <div className="grid gap-2 max-h-56 overflow-y-auto pe-1">
-                      {DASHBOARD_PERMISSION_ROWS.map((row) => (
-                        <label
-                          key={row.key}
-                          className="flex items-start gap-2 text-sm cursor-pointer rounded-md p-2 hover:bg-muted/80"
-                        >
-                          <Checkbox
-                            checked={editPermissions.includes(row.key)}
-                            onCheckedChange={() => toggleEditPermission(row.key)}
-                            className="mt-0.5"
-                          />
-                          <span>
-                            <span className="font-medium">{row.title}</span>
-                            <span className="text-muted-foreground text-xs block">{row.group}</span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-3">
-                    <p className="text-sm font-medium">{dt("صلاحيات إضافية")}</p>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {dt("فعّل الإجراءات الإضافية التي يحق لهذا المستخدم تنفيذها داخل الصفحات المسموحة له.")}</p>
-                    <div className="grid gap-2 pe-1 pt-1">
-                      {ACTION_PERMISSION_ROWS.map((row) => (
-                        <label
-                          key={row.key}
-                          className="flex items-start gap-2 text-sm cursor-pointer rounded-md border border-border bg-background/70 p-2.5 hover:bg-muted/80"
-                        >
-                          <Checkbox
-                            checked={editPermissions.includes(row.key)}
-                            onCheckedChange={() => toggleEditPermission(row.key)}
-                            className="mt-0.5"
-                          />
-                          <span>
-                            <span className="font-medium">{row.title}</span>
-                            <span className="text-muted-foreground text-xs block leading-relaxed mt-0.5">
-                              {row.description}
-                            </span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
+              {selectedUser.role === "STAFF" && <TeamPermissionPicker value={editPermissions} onChange={setEditPermissions} disabled={permissionSaving} />}
               {selectedUser.role === "ADMIN" && (
                 <p className="text-xs text-muted-foreground">
                   {dt("المدير يملك صلاحية جميع حملات لوحة التحكم تلقائيًا.")}</p>
               )}
               <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={handleDialogClose}>
+                <Button type="button" variant="outline" disabled={permissionSaving} onClick={handleDialogClose}>
                   {dt("إلغاء")}</Button>
-                <Button onClick={handleUserAuthoritySave}>{dt("حفظ")}</Button>
+                <Button disabled={permissionSaving} onClick={handleUserAuthoritySave}>{permissionSaving ? dt("جار الحفظ…") : dt("حفظ")}</Button>
               </div>
             </div>
           )}

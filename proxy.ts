@@ -1,5 +1,6 @@
 import createIntlMiddleware from 'next-intl/middleware';
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
+import { checkSiteAccess } from './lib/site-security/request';
 import {
   ALLOWED_URL_CURRENCIES,
   normalizeCurrencyParamToCookie,
@@ -45,7 +46,7 @@ function countryFromHeaders(req: NextRequest): string | null {
 // Runs before SSR so the page renders with `currency` already in cookies 
 // otherwise scripts/pixels would fire with the default (USD) before the
 // client-side `?currency=` sync catches up.
-export default function proxy(req: NextRequest) {
+function localizedProxy(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
 
   // The app defines no Server Actions, so a `Next-Action` header is always a
@@ -161,10 +162,22 @@ export default function proxy(req: NextRequest) {
   return response;
 }
 
+/**
+ * Site access first (Minber's site security: IP/country/phone blocks and the emergency switch, managed on
+ * /dashboard/security). Payment callbacks, webhooks, crons, admin and the dashboard are exempt there
+ * (lib/site-security/policy.ts isSecurityExemptPath). API, dashboard and auth paths then continue untouched,
+ * exactly as before; every other path goes through ToplamVakfi's own proxy below.
+ */
+export default async function proxy(req: NextRequest, event: NextFetchEvent) {
+  if (req.headers.has('next-action')) return new NextResponse(null, { status: 400 });
+  const denied = await checkSiteAccess(req, event);
+  if (denied) return denied;
+  if (/^\/(?:api|dashboard|auth)(?:\/|$)/.test(req.nextUrl.pathname)) return NextResponse.next();
+  return localizedProxy(req);
+}
+
 export const config = {
-  // Catch every public path so locale-less share links also reach the middleware
-  // and can be redirected. Excludes: API/Next internals/Vercel internals,
-  // the standalone dashboard + auth routes (not localized), and any file with
-  // an extension (favicon, images, sitemap.xml, etc.).
-  matcher: ['/((?!api|_next|_vercel|dashboard|auth|.*\\..*).*)'],
+  // Every path except Next/Vercel internals and files with an extension, so the site-access check also covers
+  // API, dashboard and auth paths (which then pass straight through, as before).
+  matcher: ['/((?!_next|_vercel|.*\\..*).*)'],
 };
