@@ -58,7 +58,6 @@ export default async function DashboardLayout({
       session={session}
       messages={messages}
       locale={locale}
-      enableVercelAnalytics={Boolean(process.env.VERCEL)}
     >
       <RenewalAlerts />{children}
     </DashboardLayoutClient>
