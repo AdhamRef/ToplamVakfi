@@ -27,7 +27,7 @@ function link(campaignId: string, source = "whatsapp"): CampaignUtmLink {
     campaignId,
     source,
     medium: "communication",
-    url: `https://minberiaksa.org/ar/bagislar?utm_source=${source}&utm_medium=communication&utm_campaign=whatsapp-campaign`,
+    url: `https://toplamvakfi.org/ar/bagislar?utm_source=${source}&utm_medium=communication&utm_campaign=whatsapp-campaign`,
   };
 }
 
@@ -83,7 +83,7 @@ test("legacy channel-named WhatsApp media is recognized only through its registe
     campaignId: campaignA,
     source: "whatsapp",
     medium: "communication",
-    url: "https://minberiaksa.org/ar/bagislar?utm_source=whatsapp&utm_medium=whatsapp&utm_campaign=whatsapp-campaign",
+    url: "https://toplamvakfi.org/ar/bagislar?utm_source=whatsapp&utm_medium=whatsapp&utm_campaign=whatsapp-campaign",
   }]);
   assert.equal(resolveCommunicationCampaignId({
     utm_source: "whatsapp", utm_medium: "whatsapp", utm_campaign: "whatsapp-campaign",
@@ -98,7 +98,7 @@ test("approved WhatsApp template links map to campaigns and shared aliases remai
     templateId: "6a00000000000000000000a1",
     componentsSchema: [{ type: "BUTTONS", buttons: [{
       type: "URL",
-      url: "https://minberiaksa.org/ar/bagislar?utm_source=whatsapp&utm_medium=communication&utm_campaign=whatsapp-campaign",
+      url: "https://toplamvakfi.org/ar/bagislar?utm_source=whatsapp&utm_medium=communication&utm_campaign=whatsapp-campaign",
     }] }],
   }]);
   const aliases = buildUniqueCampaignUtmAliases(links);
@@ -109,7 +109,7 @@ test("approved WhatsApp template links map to campaigns and shared aliases remai
 
 test("WhatsApp attribution retains every language and WABA variant, regardless of row order", () => {
   const campaigns = [{ campaignId: campaignA, channel: "WHATSAPP", templateId: "family" }];
-  const destination = (name: string) => `https://minberiaksa.org/ar/bagislar?utm_source=whatsapp&utm_medium=communication&utm_campaign=${name}`;
+  const destination = (name: string) => `https://toplamvakfi.org/ar/bagislar?utm_source=whatsapp&utm_medium=communication&utm_campaign=${name}`;
   const variant = (name?: string) => ({ templateId: "family", componentsSchema: name ? [{ type: "BUTTONS", buttons: [{ type: "URL", url: destination(name) }] }] : [] });
   const variants = [variant("arabic-link"), variant("turkish-link"), variant("arabic-link"), variant()];
   for (const rows of [variants, [...variants].reverse()]) {
@@ -163,7 +163,7 @@ test("campaign reporting can recover the UTM from the approved template when no 
         templateId: "6a00000000000000000000a1",
         componentsSchema: [{ type: "BUTTONS", buttons: [{
           type: "URL",
-          url: "https://minberiaksa.org/ar/bagislar?utm_source=whatsapp&utm_medium=communication&utm_campaign=whatsapp-campaign",
+          url: "https://toplamvakfi.org/ar/bagislar?utm_source=whatsapp&utm_medium=communication&utm_campaign=whatsapp-campaign",
         }] }],
       }] },
     } },
@@ -347,7 +347,7 @@ for (const nested of [false, true]) {
 
 test("the full report recovers archived email income, exposes ambiguity, and propagates a history-read error", async () => {
   const donation = { ...confirmed, attribution: { utm_source: "email", utm_medium: "email", utm_campaign: "hotmeals" } };
-  const row = { _id: { campaignId: { $oid: campaignA }, url: "https://minberiaksa.org/ar/bagislar/fixture?utm_source=email&amp;utm_medium=email&amp;utm_campaign=hotmeals" } };
+  const row = { _id: { campaignId: { $oid: campaignA }, url: "https://toplamvakfi.org/ar/bagislar/fixture?utm_source=email&amp;utm_medium=email&amp;utm_campaign=hotmeals" } };
   const unique = await reportingHarness({ donations: [donation], history: [row] }).service.getCampaignOutcomeSummary([campaignA, campaignB]);
   assert.equal(unique.metrics.get(campaignA)?.revenue, 10.25); assert.equal(unique.unattributed.donationCount, 0);
   const shared = await reportingHarness({ donations: [donation], history: [row, { _id: { ...row._id, campaignId: { $oid: campaignB } } }] }).service.getCampaignOutcomeSummary([campaignA, campaignB]);
@@ -357,7 +357,7 @@ test("the full report recovers archived email income, exposes ambiguity, and pro
 
 test("the full financial report cannot credit an alias before checking the last historical email page", async () => {
   const donation = { ...confirmed, attribution: { utm_source: "email", utm_medium: "email", utm_campaign: "hotmeals" } };
-  const destination = "https://minberiaksa.org/ar/bagislar/fixture?utm_source=email&utm_medium=email&utm_campaign=hotmeals";
+  const destination = "https://toplamvakfi.org/ar/bagislar/fixture?utm_source=email&utm_medium=email&utm_campaign=hotmeals";
   const page = (id: string, count: number, owner: string) => [{ page: [{ count, lastId: { $oid: id } }], links: [{ _id: { campaignId: { $oid: owner }, url: destination } }] }];
   const historyPages = [page(campaignA, emailHistory.EMAIL_HISTORY_PAGE_SIZE, campaignA), page(campaignB, 1, campaignB)];
   const f = reportingHarness({ donations: [donation], historyPages });
@@ -375,12 +375,12 @@ test("actual email, SMS and approved Meta campaign links survive checkout captur
  for(const [index,channel] of ["EMAIL","SMS","WHATSAPP"].entries()){
   const campaign={id:[campaignA,campaignB,third][index],channel};let url:string;
   if(channel==="WHATSAPP"){
-   const schema=[{type:"BUTTONS",buttons:[{type:"URL",text:"Donate",url:"https://minberiaksa.org/en/bagislar?utm_source=whatsapp&utm_medium=communication&utm_id={{1}}"}]}];
+   const schema=[{type:"BUTTONS",buttons:[{type:"URL",text:"Donate",url:"https://toplamvakfi.org/en/bagislar?utm_source=whatsapp&utm_medium=communication&utm_id={{1}}"}]}];
    const values=campaignTrackingValues(schema,{"1":"Donor name"},campaign);
    const components=buildMetaComponents({componentsSchema:schema,values,positionalNames:[],scopedNames:{}});assert.ok(components.ok);if(!components.ok)return;
    const parameter=components.components[0].parameters[0] as {text:string};url=schema[0].buttons[0].url.replace("{{1}}",parameter.text);
   }else{
-   const raw=channel==="EMAIL"?'<a href="https://minberiaksa.org/en/bagislar">Donate</a>':"https://minberiaksa.org/en/bagislar";
+   const raw=channel==="EMAIL"?'<a href="https://toplamvakfi.org/en/bagislar">Donate</a>':"https://toplamvakfi.org/en/bagislar";
    const output=trackCampaignBody(raw,campaign);url=channel==="EMAIL"?/href="([^"]+)"/.exec(output)![1].replaceAll("&amp;","&"):output;
   }
   const cookies=new Map<string,string>(),storage=new Map<string,string>();
@@ -390,7 +390,7 @@ test("actual email, SMS and approved Meta campaign links survive checkout captur
   const output=ts.transpileModule(fs.readFileSync("lib/attribution/client-payload.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   new vm.Script(output).runInNewContext({module:loaded,exports:loaded.exports,window,document,Date,Math,URLSearchParams,sessionStorage:{getItem:(key:string)=>storage.get(key),setItem:(key:string,value:string)=>storage.set(key,value),removeItem:(key:string)=>storage.delete(key)},require:(name:string)=>name==="./sanitize"?attributionSanitize:{captureStoredClickIds:()=>({}),clearStoredClickIds:()=>{}}});
   loaded.exports.captureAttributionFromUrl();
-  window.location={href:"https://minberiaksa.org/en/checkout?currency=EUR",search:"?currency=EUR"};
+  window.location={href:"https://toplamvakfi.org/en/checkout?currency=EUR",search:"?currency=EUR"};
   const snapshot=attributionSanitize.sanitizeDonationAttribution(loaded.exports.getDonationAttributionPayload());
   assert.equal((snapshot as Record<string,unknown>).utm_id,campaign.id);
   donations.push({...confirmed,id:channel,amount:10+index,amountUSD:10+index,attribution:snapshot});
