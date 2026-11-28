@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { dashDir, dt, dtx } from "@/lib/dashboard/i18n";
+import type { CommunicationPurposeGroup } from "@/lib/communication/purpose-group";
 
 /**
  * Re-sending messages that never went out.
@@ -20,6 +21,8 @@ import { dashDir, dt, dtx } from "@/lib/dashboard/i18n";
  */
 
 type Phase = "confirm" | "running" | "report";
+type RetryCursor = { id: string; createdAt: string };
+const MAX_REPORTED_FAILURES = 200;
 
 type RetryResult = {
   deliveryId: string;
@@ -35,11 +38,14 @@ type Summary = { total: number; sent: number; failed: number; byCode: Record<str
 
 type Preflight = {
   eligible: number;
+  candidateIds: string[];
+  missingContent: number;
   alreadyRetried: number;
   bounced: number;
   cap: number;
   oldestDays: number | null;
   byReason: Array<{ reason: string; count: number }>;
+  range: { from: string | null; to: string };
 };
 
 /** Outcome vocabulary. Every code the service can return has a row here so nothing renders raw. */
@@ -66,12 +72,16 @@ type Props = {
   /** Explicit ids for a targeted retry; null runs the backlog for the current period. */
   ids: string[] | null;
   days: number;
+  /** Optional strict scope for retries launched from a campaign report. */
+  campaignId?: string | null;
+  campaignName?: string | null;
+  purposeGroup?: CommunicationPurposeGroup;
   onOpenChange: (open: boolean) => void;
   /** Fired once after a run that sent at least one message, so the table can refresh. */
   onFinished: () => void;
 };
 
-export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished }: Props) {
+export function RetryDialog({ open, channel, ids, days, campaignId, campaignName, purposeGroup, onOpenChange, onFinished }: Props) {
   const [phase, setPhase] = useState<Phase>("confirm");
   const [preflight, setPreflight] = useState<Preflight | null>(null);
   const [loadingPreflight, setLoadingPreflight] = useState(false);
@@ -80,6 +90,7 @@ export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished
   const [total, setTotal] = useState(0);
   const [current, setCurrent] = useState<string | null>(null);
   const [results, setResults] = useState<RetryResult[]>([]);
+  const [recentResults, setRecentResults] = useState<RetryResult[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const sentAnything = useRef(false);
 
@@ -94,6 +105,7 @@ export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished
     setTotal(0);
     setCurrent(null);
     setResults([]);
+    setRecentResults([]);
     setSummary(null);
     sentAnything.current = false;
 
@@ -102,7 +114,11 @@ export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished
       return;
     }
     setLoadingPreflight(true);
-    fetch(`/api/dashboard/communication/deliveries/retry?channel=${channel}&days=${days}`, { cache: "no-store" })
+    const params = new URLSearchParams({ channel });
+    if (campaignId) params.set("campaign", campaignId);
+    else params.set("days", String(days));
+    if (purposeGroup) params.set("purposeGroup", purposeGroup);
+    fetch(`/api/dashboard/communication/deliveries/retry?${params}`, { cache: "no-store" })
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok || !json.ok) throw new Error(json?.error || dt("تعذّر حساب الرسائل"));
@@ -110,65 +126,114 @@ export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished
       })
       .catch((e) => setError((e as Error).message))
       .finally(() => setLoadingPreflight(false));
-  }, [open, channel, days, isBulk]);
+  }, [open, channel, days, campaignId, purposeGroup, isBulk]);
 
   const run = useCallback(async () => {
     setPhase("running");
     setError(null);
+    setDone(0);
+    setTotal(isBulk ? preflight?.eligible ?? 0 : 0);
+    setCurrent(null);
+    setResults([]);
+    setRecentResults([]);
+    const aggregate: Summary = { total: 0, sent: 0, failed: 0, byCode: {} };
+
     try {
-      const res = await fetch("/api/dashboard/communication/deliveries/retry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel, ids: ids ?? undefined, days: isBulk ? days : undefined }),
-      });
-      if (!res.ok || !res.body) {
-        const json = await res.json().catch(() => null);
-        throw new Error(json?.error || dt("تعذّر بدء إعادة الإرسال"));
-      }
-
-      // NDJSON: one JSON object per line. The tail of a chunk is usually a partial line, so it is
-      // carried over rather than parsed  dropping it would silently lose whole results.
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
+      let cursor: RetryCursor | null = null;
       for (;;) {
-        const { done: streamDone, value } = await reader.read();
-        if (streamDone) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          let event: Record<string, unknown>;
-          try {
-            event = JSON.parse(line);
-          } catch {
-            continue;
-          }
+        const res = await fetch("/api/dashboard/communication/deliveries/retry", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel,
+            ids: ids ?? undefined,
+            days: isBulk && !campaignId ? days : undefined,
+            campaignId: campaignId || undefined,
+            purposeGroup,
+            range: isBulk ? preflight?.range : undefined,
+            ...(cursor ? { after: cursor } : {}),
+          }),
+        });
+        if (!res.ok || !res.body) {
+          const json = await res.json().catch(() => null);
+          throw new Error(json?.error || dt("تعذّر بدء إعادة الإرسال"));
+        }
+
+        // Each request stays bounded; the cursor advances even if a message is blocked, so one
+        // unchanged failed row cannot trap the automatic walk at the front of the queue.
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let batchCount = 0;
+        let batchComplete = false;
+        let batchHasMore = false;
+        let nextCursor: RetryCursor | null = null;
+
+        const consume = (line: string) => {
+          if (!line.trim()) return;
+          const event = JSON.parse(line) as Record<string, unknown>;
           if (event.type === "start") {
-            setTotal(Number(event.total) || 0);
+            if (!isBulk) setTotal(Number(event.total) || 0);
           } else if (event.type === "progress") {
             const result = event.result as RetryResult;
-            setDone(Number(event.index) || 0);
+            batchCount += 1;
+            aggregate.total += 1;
+            if (result.ok) {
+              aggregate.sent += 1;
+              sentAnything.current = true;
+            } else {
+              aggregate.failed += 1;
+              aggregate.byCode[result.code] = (aggregate.byCode[result.code] ?? 0) + 1;
+              setResults((prev) => prev.length < MAX_REPORTED_FAILURES ? [result, ...prev] : prev);
+            }
+            if (result.ok) aggregate.byCode[result.code] = (aggregate.byCode[result.code] ?? 0) + 1;
+            setDone((prev) => prev + 1);
             setCurrent(result.recipientName || result.recipient || null);
-            setResults((prev) => [result, ...prev]);
-            if (result.ok) sentAnything.current = true;
+            setRecentResults((prev) => [result, ...prev].slice(0, 8));
           } else if (event.type === "done") {
-            setSummary(event.summary as Summary);
-            setPhase("report");
+            const batchSummary = event.summary as Summary | undefined;
+            if (!batchSummary || Number(batchSummary.total) !== batchCount) {
+              throw new Error(dt("لم يكتمل تسجيل نتائج دفعة إعادة الإرسال."));
+            }
+            batchHasMore = event.hasMore === true;
+            const next = event.nextCursor as RetryCursor | null;
+            if (next !== null && (!next || typeof next.id !== "string" || typeof next.createdAt !== "string")) {
+              throw new Error(dt("تعذّر متابعة دفعات إعادة الإرسال."));
+            }
+            nextCursor = next;
+            batchComplete = true;
           } else if (event.type === "error") {
             throw new Error(String(event.error));
           }
+        };
+
+        for (;;) {
+          const { done: streamDone, value } = await reader.read();
+          if (streamDone) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) consume(line);
         }
+        buffer += decoder.decode();
+        if (buffer.trim()) consume(buffer);
+        if (!batchComplete) throw new Error(dt("انقطع الاتصال قبل تأكيد اكتمال الدفعة."));
+        if (batchHasMore && !nextCursor) throw new Error(dt("تعذّر متابعة دفعات إعادة الإرسال."));
+
+        cursor = nextCursor;
+        if (!isBulk || !batchHasMore) break;
       }
-      // A stream that ends without a `done` event means the run was cut short mid-flight.
-      setPhase((p) => (p === "running" ? "report" : p));
+
+      setTotal(aggregate.total);
+      setDone(aggregate.total);
+      setSummary({ ...aggregate, byCode: { ...aggregate.byCode } });
+      setPhase("report");
     } catch (e) {
       setError((e as Error).message);
+      setSummary(aggregate.total > 0 ? { ...aggregate, byCode: { ...aggregate.byCode } } : null);
       setPhase("report");
     }
-  }, [channel, ids, days, isBulk]);
+  }, [channel, ids, days, campaignId, purposeGroup, isBulk, preflight]);
 
   const close = useCallback(() => {
     if (phase === "running") return; // a send in flight must not be orphaned by a stray click
@@ -178,7 +243,7 @@ export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished
 
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   const nothingToDo = isBulk && preflight != null && preflight.eligible === 0;
-  const willSend = isBulk ? Math.min(preflight?.eligible ?? 0, preflight?.cap ?? 25) : ids?.length ?? 0;
+  const willSend = isBulk ? preflight?.eligible ?? 0 : ids?.length ?? 0;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
@@ -198,7 +263,9 @@ export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished
               isBulk={isBulk}
               count={willSend}
               channel={channel}
-              days={days}
+              campaignId={campaignId}
+              campaignName={campaignName}
+              purposeGroup={purposeGroup}
               preflight={preflight}
               loading={loadingPreflight}
               error={error}
@@ -206,7 +273,7 @@ export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished
           )}
 
           {phase === "running" && (
-            <RunningStep pct={pct} done={done} total={total} current={current} results={results} />
+            <RunningStep pct={pct} done={done} total={total} current={current} results={recentResults} />
           )}
 
           {phase === "report" && (
@@ -229,7 +296,7 @@ export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished
                   onClick={() => void run()}
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  {willSend > 0 ? dt("إرسال {0} رسالة", [willSend.toLocaleString("en-US")]) : dt("إرسال")}
+                  {willSend > 0 ? dt("مراجعة وإعادة محاولة {0} رسالة", [willSend.toLocaleString("en-US")]) : dt("إرسال")}
                 </Button>
               </>
             )}
@@ -247,12 +314,14 @@ export function RetryDialog({ open, channel, ids, days, onOpenChange, onFinished
 }
 
 function ConfirmStep({
-  isBulk, count, channel, days, preflight, loading, error,
+  isBulk, count, channel, campaignId, campaignName, purposeGroup, preflight, loading, error,
 }: {
   isBulk: boolean;
   count: number;
   channel: string;
-  days: number;
+  campaignId?: string | null;
+  campaignName?: string | null;
+  purposeGroup?: CommunicationPurposeGroup;
   preflight: Preflight | null;
   loading: boolean;
   error: string | null;
@@ -283,25 +352,38 @@ function ConfirmStep({
     return (
       <div className="flex flex-col items-center gap-2 py-8 text-center">
         <CheckCircle2 className="h-9 w-9 text-emerald-500" />
-        <p className="text-sm font-semibold text-slate-800">{dt("لا توجد رسائل بحاجة لإعادة إرسال")}</p>
-        <p className="text-xs text-slate-500">{dt("كل رسائل هذه الفترة إمّا أُرسلت أو أُعيد إرسالها من قبل.")}</p>
+        <p className="text-sm font-semibold text-slate-800">{dt("لا توجد رسائل محفوظة المحتوى وجاهزة لإعادة الإرسال")}</p>
+        <p className="text-xs text-slate-500">
+          {(preflight?.missingContent ?? 0) > 0
+            ? dtx("استُبعدت {0} محاولة لأن سجلها لا يحتوي نسخة محتوى أو متغيرات تكفي لإعادة تشغيل الرسالة نفسها.", [(preflight?.missingContent ?? 0).toLocaleString("en-US")])
+            : dt("كل المحاولات المؤهلة أُرسلت أو أُعيدت من قبل.")}</p>
       </div>
     );
   }
 
-  const capped = preflight.eligible > preflight.cap;
+  const paged = preflight.eligible > preflight.cap;
 
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+        {campaignId && (
+          <p className="mb-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-[11px] font-medium text-brand-800">
+            {dtx("النطاق: حملة {0}، دون حد زمني.", [campaignName || campaignId])}
+          </p>
+        )}
+        {purposeGroup && (
+          <p className="mb-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-medium text-slate-600">
+            {dtx("نوع الرسائل: {0}.", [dt(purposeGroup === "MARKETING" ? "الرسائل التسويقية" : "الرسائل التلقائية")])}
+          </p>
+        )}
         <div className="flex items-baseline gap-2">
           <span className="text-3xl font-bold tabular-nums text-slate-900">{count.toLocaleString("en-US")}</span>
           <span className="text-sm text-slate-600">
             {dt("رسالة ")}{channel === "EMAIL" ? dt("بريد") : channel === "WHATSAPP" ? dt("واتساب") : dt("نصية")} {dt(" ستُراجع الآن")}</span>
         </div>
-        {capped && (
+        {paged && (
           <p className="mt-1.5 text-[11px] leading-5 text-slate-500">
-            {dtx("من أصل {0} محاولة متعثّرة خلال آخر {1} يومًا. تُراجع على دفعات من {2}؛ ويُرسل فقط ما زال صالحًا بعد إعادة فحص العنوان والموافقة والقالب وهوية المُرسل.", [preflight.eligible.toLocaleString("en-US"), days, preflight.cap])}</p>
+            {dtx("ستُعالج كل {0} محاولة تلقائيًا على دفعات متتابعة من {1} رسالة حتى تنتهي القائمة. يُرسل فقط ما يظل صالحًا بعد إعادة فحص المستلم والقالب وهوية المُرسل.", [preflight.eligible.toLocaleString("en-US"), preflight.cap])}</p>
         )}
       </div>
 
@@ -335,6 +417,11 @@ function ConfirmStep({
             <>{dtx("مستثنى: {0} رسالة مرتدّة (إعادة الإرسال لعنوان مرتدّ تضرّ بسمعة النطاق). ", [preflight.bounced])}</>
           )}
           {preflight.alreadyRetried > 0 && <>{dtx("{0} رسالة أُعيد إرسالها من قبل.", [preflight.alreadyRetried])}</>}
+        </p>
+      )}
+      {preflight.missingContent > 0 && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-900">
+          {dtx("لم تدخل {0} محاولة في الدفعة؛ لا توجد نسخة محفوظة تكفي لإعادة إرسال المحتوى نفسه.", [preflight.missingContent.toLocaleString("en-US")])}
         </p>
       )}
     </div>
@@ -403,12 +490,12 @@ function ReportStep({
   error: string | null;
 }) {
   const sent = summary?.sent ?? results.filter((r) => r.ok).length;
-  const failed = summary?.failed ?? results.filter((r) => !r.ok).length;
+  const failed = summary?.failed ?? results.length;
   const byCode = summary?.byCode ?? results.reduce<Record<string, number>>((acc, r) => {
     acc[r.code] = (acc[r.code] ?? 0) + 1;
     return acc;
   }, {});
-  const problems = results.filter((r) => !r.ok);
+  const problems = results;
 
   return (
     <div className="space-y-4">
@@ -459,6 +546,11 @@ function ReportStep({
       {problems.length > 0 && (
         <div>
           <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{dt("الرسائل التي لم تُرسل")}</h4>
+          {failed > problems.length && (
+            <p className="mb-2 text-[11px] text-slate-500">
+              {dtx("يظهر أول {0} من {1} حالة تعذّر إرسال؛ راجع السجل للتفاصيل الكاملة.", [problems.length.toLocaleString("en-US"), failed.toLocaleString("en-US")])}
+            </p>
+          )}
           <div className="max-h-52 space-y-1 overflow-auto">
             {problems.map((r, i) => {
               const m = meta(r.code);
