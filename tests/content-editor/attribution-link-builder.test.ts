@@ -71,11 +71,8 @@ test("link builder supports large sections and all primary public page routes", 
   assert.equal(buildPath("campaigns_legacy", opts), "/campaigns");
   assert.equal(buildPath("bank_transfer", opts), "/bank-transfer");
   for (const [kind, route] of [
-    ["zakat", "zakat"], ["zakat_calculator", "zakatCalculator"], ["waqf", "waqf"],
-    ["recurring", "recurring"], ["aqsa", "aqsa"], ["jerusalem", "jerusalem"],
-    ["reports", "reports"], ["news", "news"], ["programs", "programs"],
-    ["achievement_videos", "achievementVideos"], ["endorsement_videos", "endorsementVideos"],
-    ["publications", "publications"], ["courses", "courses"], ["volunteer", "volunteer"],
+    ["zakat", "zakat"], ["zakat_calculator", "zakatCalculator"], ["recurring", "recurring"], ["reports", "reports"], ["news", "news"], ["programs", "programs"],
+    ["volunteer", "volunteer"],
     ["partner", "partner"], ["bank_accounts", "bankAccounts"], ["cart", "cart"],
     ["terms", "terms"], ["privacy", "privacy"], ["donation_policy", "donationPolicy"],
     ["cookies", "cookies"], ["accessibility", "accessibility"],

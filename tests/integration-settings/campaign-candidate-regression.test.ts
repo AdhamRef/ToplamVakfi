@@ -27,6 +27,7 @@ const contacts = [undefined, null, "", " ", "+905551112233"];
 const profiles = [null, {}, { doNotContact: true }, { whatsappOptIn: true, emailOptIn: true, smsOptIn: true },
   { doNotContact: false, whatsappOptIn: true, emailOptIn: true, smsOptIn: true },
   { doNotContact: false, whatsappOptIn: false, emailOptIn: false, smsOptIn: false },
+  { doNotContact: false, whatsappOptIn: false, emailOptIn: false, smsOptIn: false, consentSource: "meta-whatsapp-inbound-opt-out" },
   { doNotContact: true, whatsappOptIn: true, emailOptIn: true, smsOptIn: true }];
 for (const channel of ["EMAIL", "WHATSAPP", "SMS"] as AudienceChannel[]) {
   test(`${channel}: candidate predicates reconcile contacts with resolved profile defaults`, () => {
@@ -44,6 +45,22 @@ test("all candidates adds no hidden gate; an unresolved explicit gate throws ins
   const base = { role: "DONOR" as const, preferredLang: "ar" };
   assert.equal(campaignCandidateWhere(base, "WHATSAPP", "all"), base);
   assert.throws(() => campaignCandidateWhere(base, "WHATSAPP", "eligible"), /NOT_RESOLVED/);
+});
+test("WhatsApp readiness includes donors without a profile and excludes an explicit STOP", async () => {
+  const reader = isolated<{ readCampaignConsentUserIds: (channel: AudienceChannel) => Promise<string[]> }>("lib/communication/campaign-consent-reader.ts", {
+    "@/lib/prisma": { prisma: {
+      donorCommunicationProfile: {
+        findFirst: async () => ({ id: "p2" }),
+        findMany: async () => [
+          { id: "p1", userId: "profiled", doNotContact: false, emailOptIn: false, smsOptIn: false, consentSource: null },
+          { id: "p2", userId: "stopped", doNotContact: false, emailOptIn: false, smsOptIn: false, consentSource: "meta-whatsapp-inbound-opt-out" },
+        ],
+      },
+      user: { findMany: async (args: { where: { id?: { gt?: string } } }) => args.where.id?.gt ? [] : [{ id: "legacy" }] },
+    } },
+    "./campaign-audience-accounting": { recipientExclusionReason },
+  });
+  assert.deepEqual(Array.from(await reader.readCampaignConsentUserIds("WHATSAPP")), ["profiled", "legacy"]);
 });
 test("pagination rejects malformed numeric inputs before reaching the database", () => {
   assert.deepEqual(candidatePagination(null, null), { page: 1, limit: 25 });
@@ -79,7 +96,9 @@ function harness(opts: { denied?: boolean; failedRead?: boolean; failedConsent?:
           reads += 1; queries.push(args);
           if (opts.failedRead) throw new Error("read failed");
           if ((args.select as RecordValue).communicationProfile) return [{ id: "user", name: "Donor", email: "donor@example.test", phone: "+905551112233", image: null, preferredLang: "ar", countryCode: "TR", communicationProfile: profile }];
-          return Array.from({ length: Math.min(opts.size ?? 1, args.take as number) }, (_, i) => ({ id: String(i) }));
+          const cursor = args.cursor as { id: string } | undefined;
+          const offset = cursor ? Number(cursor.id) + 1 : 0;
+          return Array.from({ length: Math.max(0, Math.min((opts.size ?? 1) - offset, args.take as number)) }, (_, i) => ({ id: String(offset + i) }));
         }, groupBy: async () => [],
       }, badge: { findMany: async () => [], findUnique: async () => null },
     } },
@@ -109,14 +128,14 @@ test("candidate GET and POST authorize before any protected read", async () => {
   assert.equal((await h.route.POST(request())).status, 403);
   assert.equal(h.state().reads + h.state().consentReads, 0);
 });
-test("candidate GET labels unapproved contacts consistently and performs no consent writes", async () => {
+test("candidate GET treats account holders as WhatsApp-eligible unless they opted out", async () => {
   const h = harness();
   const res = await h.route.GET(request());
   assert.equal(res.status, 200);
   assert.equal(res.headers["Cache-Control"], "private, no-store");
   const donors = res.body.donors as RecordValue[];
-  assert.equal(donors[0].eligibility, "UNAVAILABLE");
-  assert.equal(donors[0].eligibilityReason, RECIPIENT_REASON_LABELS.WHATSAPP_OPT_IN_REQUIRED);
+  assert.equal(donors[0].eligibility, "ELIGIBLE");
+  assert.equal(donors[0].eligibilityReason, null);
   assert.equal(h.state().consentReads, 0);
 });
 test("candidate read failures are 503, not fabricated zero counts", async () => {
@@ -138,11 +157,16 @@ test("bad filters and malformed pagination fail without querying donors", async 
   for (const body of [null, [], "bad", { channel: "WHATSAPP", search: {} }, { channel: "INVALID" }]) assert.equal((await h.route.POST(request("", body))).status, 400);
   assert.equal(h.state().reads, 0);
 });
-test("select-all truncation is true only when more than the ceiling exists", async () => {
-  assert.equal((await harness({ size: 5 }).route.POST(request())).body.truncated, false);
-  const large = await harness({ size: 6 }).route.POST(request());
-  assert.equal(large.body.truncated, true); assert.equal((large.body.ids as string[]).length, 5);
+test("select-all includes all 14,842 matching donors in bounded pages", async () => {
+  const h = harness({ size: 14842 });
+  const result = await h.route.POST(request());
+  assert.equal(result.body.truncated, false);
+  assert.equal((result.body.ids as string[]).length, 14842);
+  assert.equal(new Set(result.body.ids as string[]).size, 14842);
+  assert.equal(h.state().queries.length, 15);
+  assert.ok(h.state().queries.every(query => query.take === 1000));
 });
+
 test("explicit eligibility precedes GET count/pagination and matches POST select-all", async () => {
   const h = harness();
   await h.route.GET(request("channel=WHATSAPP&eligibility=eligible"));
@@ -158,19 +182,22 @@ function consentReader(failPage = 0, repeat = false): Reader {
   let calls = 0;
   const rows = Array.from({ length: 2001 }, (_, i) => ({ id: String(i + 1).padStart(6, "0"), userId: `user-${i}`, doNotContact: i % 5 === 0, whatsappOptIn: i % 2 === 0, emailOptIn: false, smsOptIn: true }));
   return isolated<Reader>("lib/communication/campaign-consent-reader.ts", {
-    "@/lib/prisma": { prisma: { donorCommunicationProfile: {
-      findFirst: async () => ({ id: "002001" }),
-      findMany: async (args: { where: { id: { gt?: string; lte: string } }; take: number }) => {
-        calls++; if (calls === failPage) throw new Error("source page failed");
-        assert.equal(args.take, 1000);
-        return rows.filter((row) => repeat || !args.where.id.gt || row.id > args.where.id.gt).slice(0, args.take);
+    "@/lib/prisma": { prisma: {
+      donorCommunicationProfile: {
+        findFirst: async () => ({ id: "002001" }),
+        findMany: async (args: { where: { id: { gt?: string; lte: string } }; take: number }) => {
+          calls++; if (calls === failPage) throw new Error("source page failed");
+          assert.equal(args.take, 1000);
+          return rows.filter((row) => repeat || !args.where.id.gt || row.id > args.where.id.gt).slice(0, args.take);
+        },
       },
-    } } }, "./campaign-audience-accounting": { recipientExclusionReason },
+      user: { findMany: async () => [] },
+    } }, "./campaign-audience-accounting": { recipientExclusionReason },
   });
 }
 test("consent reader walks bounded pages, applies DNC and never truncates at the first page", async () => {
   const ids = await consentReader().readCampaignConsentUserIds("WHATSAPP");
-  assert.equal(ids.length, 800); assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids.length, 1600); assert.equal(new Set(ids).size, ids.length);
 });
 test("consent reader rejects failed pages and repeated cursors rather than returning partial IDs", async () => {
   await assert.rejects(consentReader(2).readCampaignConsentUserIds("WHATSAPP"), /source page failed/);

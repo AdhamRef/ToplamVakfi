@@ -1,10 +1,7 @@
-import { publicRichText, type PublicRichNode } from "@/lib/content/public-rich-text";
-import { applyPublicPreview, type PublicPreviewDraft } from "@/lib/content-editor/public-preview";
 import "server-only";
 
-import { describeVideoSource } from "@/lib/content/video-platform";
 import { prisma } from "@/lib/prisma";
-import { CATEGORY_ACTIVE_OR_UNSET, NOT_SOFT_DELETED } from "@/lib/campaign/soft-delete-filter";
+import { NOT_SOFT_DELETED } from "@/lib/campaign/soft-delete-filter";
 import { pickTranslation, translationLocaleWhere } from "@/lib/i18n/translation-fallback";
 import { whereByIdOrAnyLocaleSlug } from "@/lib/slug";
 import { FUNDRAISING_SHARES, cardShareCounts, parseSuggestedShareCounts } from "@/lib/campaign/campaign-modes";
@@ -14,15 +11,7 @@ import { contentToBlocks, type ArticleBlock } from "@/lib/blog/rich-text";
 import { PAID_DONATION_FILTER } from "@/lib/dashboard/donation-usd-revenue";
 import { normalizeSeoFields, type ProjectSeoFields } from "@/lib/campaign/project-seo";
 import { parseRecommendedFrequency } from "@/lib/minbar/recommended-frequency";
-import { selectProjectImages } from "@/lib/minbar/project-image-fallback";
-import { mergeProjectPriorityGroups } from "@/lib/minbar/project-order";
-import { parseCategoryPriorities } from "@/lib/campaign/categories";
-import { orderProjectsInCategory } from "@/lib/content-editor/project-order";
-import { RANKED_CAMPAIGNS, UNRANKED_CAMPAIGNS } from "@/lib/campaign/priority-filter";
-import { getRestorationProgrammeProjectIds } from "./restoration-programme";
-import { selectProgrammeRelatedProjects } from "./project-filter-options";
 import type { CartFreqKey } from "@/lib/minbar/cart";
-import type { Prisma } from "@prisma/client";
 
 /**
  * Project data for the Minbar pages.
@@ -43,7 +32,7 @@ import type { Prisma } from "@prisma/client";
  *   image       ← per-locale cover when set, else images[0]
  *   images      ← the whole gallery, with the per-locale cover first
  *   videoUrl    ← per-locale video when set, else Campaign.videoUrl
- *   categories  ← active categories the campaign is filed under, in order
+ *   categories  ← every category the campaign is filed under, in order
  *   shares      ← set only for a سهوم campaign (fundraisingMode SHARES with a
  *                 positive sharePriceUSD): the donor gives whole shares and
  *                 the amount is always count × price
@@ -55,12 +44,7 @@ import type { Prisma } from "@prisma/client";
 
 export interface MinbarProject {
   id: string;
-  categoryPriorities?: Record<string, number>;
   slug: string;
-  /** Stable Arabic/base slug, independent of the visitor's translated URL. */
-  baseSlug?: string;
-  /** Set only when an old saved URL was resolved; the page redirects it. */
-  redirectedFrom?: string;
   title: string;
   /** The description as plain text (it is stored as Tiptap JSON, HTML or text). */
   text: string;
@@ -69,9 +53,7 @@ export interface MinbarProject {
    * by `getProject` only; lists (cards) leave it empty to keep pages light.
    */
   body: ArticleBlock[];
-  richBody?: PublicRichNode[];
   image: string | null;
-  imageAlt?: string;
   /** Category slug  the handoff's regional filter key (gaza, al-quds, …). */
   region: string | null;
   regionLabel: string | null;
@@ -80,16 +62,12 @@ export interface MinbarProject {
   goal: number | null;
   /** Every photo of the campaign, the cover (per-locale when set) first. */
   images: string[];
-  /** Alternate same-campaign images used only when a cover URL fails. */
-  coverFallbacks?: string[];
   /** Per-locale video when set, else the campaign's own. */
   videoUrl: string | null;
   /** Every category the campaign is filed under. `region` is the first. */
   categories: Array<{ id: string; slug: string | null; label: string }>;
   /** Quick-pick amounts configured per campaign, if any. */
   suggestedAmounts: number[] | null;
-  /** Optional project donation prefill, stored in USD. */
-  defaultDonationAmountUSD: number | null;
   /**
    * Quick-pick amounts per currency code, in that currency (not USD). Used
    * in place of `suggestedAmounts` for a visitor browsing in that currency.
@@ -138,7 +116,6 @@ function selectFor(locale: string) {
     title: true,
     description: true,
     images: true,
-    imageAlt: true,
     videoUrl: true,
     targetAmount: true,
     currentAmount: true,
@@ -153,83 +130,18 @@ function selectFor(locale: string) {
     categoryPriorities: true,
     createdAt: true,
     categories: {
-      where: CATEGORY_ACTIVE_OR_UNSET,
       select: {
         id: true,
         slug: true,
         name: true,
-        isActive: true,
         translations: { where: translationLocaleWhere(locale), select: { locale: true, name: true } },
       },
     },
     translations: {
       where: translationLocaleWhere(locale),
-      select: { locale: true, title: true, description: true, slug: true, image: true, imageAlt: true, videoUrl: true },
+      select: { locale: true, title: true, description: true, slug: true, image: true, videoUrl: true },
     },
   } as const;
-}
-
-/**
- * MongoDB sorts nulls first for an ascending nullable `priority`. Query the
- * ranked and unranked groups separately so every public surface follows the
- * same rule: explicit priority first, newest unranked projects after it.
- */
-async function readPublishedCampaignRows(
-  locale: string,
-  options: { categoryId?: string; limit?: number } = {},
-): Promise<CampaignRow[]> {
-  const baseWhere: Prisma.CampaignWhereInput = {
-    AND: [
-      { isActive: true },
-      NOT_SOFT_DELETED,
-      ...(options.categoryId ? [{ categoryIds: { has: options.categoryId } }] : []),
-    ],
-  };
-  const prioritizedWhere: Prisma.CampaignWhereInput = {
-    AND: [baseWhere, RANKED_CAMPAIGNS],
-  };
-  const unprioritizedWhere: Prisma.CampaignWhereInput = {
-    AND: [baseWhere, UNRANKED_CAMPAIGNS],
-  };
-  const limit = Number.isInteger(options.limit) && Number(options.limit) > 0
-    ? Number(options.limit)
-    : undefined;
-  const select = selectFor(locale);
-  const readPrioritized = (take?: number) => prisma.campaign.findMany({
-    where: prioritizedWhere,
-    orderBy: [{ priority: "asc" }, { createdAt: "desc" }, { id: "desc" }],
-    ...(take ? { take } : {}),
-    select,
-  });
-  const readUnprioritized = (take?: number) => prisma.campaign.findMany({
-    where: unprioritizedWhere,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    ...(take ? { take } : {}),
-    select,
-  });
-
-  if (limit === undefined) {
-    const [prioritized, unprioritized] = await Promise.all([
-      readPrioritized(),
-      readUnprioritized(),
-    ]);
-    return mergeProjectPriorityGroups(
-      prioritized as unknown as CampaignRow[],
-      unprioritized as unknown as CampaignRow[],
-    );
-  }
-
-  const prioritized = await readPrioritized(limit);
-  const remaining = Math.max(0, limit - prioritized.length);
-  const unprioritized = remaining === 0
-    ? []
-    : await readUnprioritized(remaining);
-
-  return mergeProjectPriorityGroups(
-    prioritized as unknown as CampaignRow[],
-    unprioritized as unknown as CampaignRow[],
-    limit,
-  );
 }
 
 type CampaignRow = {
@@ -239,7 +151,6 @@ type CampaignRow = {
   title: string;
   description: string;
   images: string[];
-  imageAlt?: string | null;
   videoUrl: string | null;
   targetAmount: number;
   currentAmount: number;
@@ -256,7 +167,6 @@ type CampaignRow = {
     id: string;
     slug: string | null;
     name: string;
-    isActive?: boolean | null;
     translations: Array<{ locale: string; name: string }>;
   }>;
   translations: Array<{
@@ -265,7 +175,6 @@ type CampaignRow = {
     description: string;
     slug: string | null;
     image: string | null;
-    imageAlt?: string | null;
     videoUrl: string | null;
   }>;
 };
@@ -292,12 +201,26 @@ function sharesFor(row: CampaignRow, locale: string): MinbarProjectShares | null
   };
 }
 
+/** Published campaigns, prioritised first (ascending priority), then newest. */
+async function readPublishedCampaignRows(
+  locale: string,
+  options: { categoryId?: string; limit?: number } = {},
+): Promise<CampaignRow[]> {
+  return (await prisma.campaign.findMany({
+    where: { AND: [{ isActive: true }, NOT_SOFT_DELETED, ...(options.categoryId ? [{ categoryIds: { has: options.categoryId } }] : [])] },
+    select: selectFor(locale),
+    // MongoDB sorts nulls first on ascending, so an explicit newest-first
+    // secondary key keeps unprioritised campaigns in a stable, sensible order.
+    orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
+    ...(options.limit ? { take: options.limit } : {}),
+  })) as unknown as CampaignRow[];
+}
+
 /**
- * The published-project list, shared for a short time across requests.
+ * The published-project list, shared for a short time across requests (Minber #240).
  *
- * The database is a long round trip from the server (~130 ms each), and this list
- * (every published campaign with its categories and translations) was re-read on
- * every project page (related projects), programme page and list page. It is kept
+ * The database is a long round trip from the server, and this list was re-read on
+ * every project page (related projects), category page and list page. It is kept
  * for PUBLISHED_ROWS_TTL_MS, so a list may show an edit up to that much later.
  * A single project page still reads its own project fresh on every request
  * (getProject), so unpublishing a project takes effect on its own page at once.
@@ -326,10 +249,7 @@ async function findPublishedCampaignRows(
 
 function toProject(row: CampaignRow, locale: string, detail = false): MinbarProject {
   const t = pickTranslation(row.translations, locale);
-  // Preview drafts can supply their own category rows; apply the same public
-  // visibility rule here as in the database selection, without changing links.
-  const categories = (row.categories ?? []).filter(category => category.isActive !== false);
-  const category = categories[0];
+  const category = row.categories?.[0];
   const categoryT = pickTranslation(category?.translations ?? [], locale);
 
   // An OPEN campaign has no fixed target, so the design shows no bar and no
@@ -362,30 +282,25 @@ function toProject(row: CampaignRow, locale: string, detail = false): MinbarProj
 
   const donationConfig = parseSuggestedDonations(row.suggestedDonations);
   const byCurrency = row.suggestedDonations ? donationConfig.byCurrency : {};
-  const { cover, images, coverFallbacks } = selectProjectImages(t?.image, row.images);
+  const cover = t?.image || row.images?.[0] || null;
+  const images = [...new Set([...(cover ? [cover] : []), ...(row.images ?? []).slice(t?.image ? 1 : 0)].filter(Boolean))];
 
   return {
     id: row.id,
-    categoryPriorities: parseCategoryPriorities(row.categoryPriorities),
     slug: t?.slug || row.slug || row.id,
-    baseSlug: row.slug || row.id,
     title: t?.title || row.title,
     text,
-    ...(detail ? { richBody: publicRichText(rawDescription) } : {}),
     body: detail ? (body.length ? body : [{ kind: "p", text }]) : [],
     image: cover,
-    coverFallbacks,
-    imageAlt: t?.imageAlt || row.imageAlt || t?.title || row.title,
     images,
     videoUrl: t?.videoUrl || row.videoUrl || null,
-    categories: categories.map((c) => ({
+    categories: (row.categories ?? []).map((c) => ({
       id: c.id,
       slug: c.slug,
       label: pickTranslation(c.translations ?? [], locale)?.name || c.name,
     })),
     suggestedAmountsByCurrency: Object.keys(byCurrency).length ? byCurrency : null,
     cardAmounts: cardDonationAmounts(donationConfig),
-    defaultDonationAmountUSD: donationConfig.defaultAmountUSD,
     region: category?.slug ?? null,
     regionLabel: categoryT?.name || category?.name || null,
     raised: row.currentAmount,
@@ -403,6 +318,7 @@ function toProject(row: CampaignRow, locale: string, detail = false): MinbarProj
  */
 export async function listProjects(locale: string, limit?: number): Promise<MinbarProject[]> {
   const rows = await findPublishedCampaignRows(locale, { limit });
+
   return rows.map((row) => toProject(row, locale));
 }
 
@@ -443,7 +359,15 @@ export async function listProjectsInCategory(
   /* The order an admin set for THIS category (`categoryPriorities`, from the
      categories dashboard) comes first; campaigns without one follow in the
      site-wide order. Sorted here because the priority lives in a JSON map. */
-  const ordered = orderProjectsInCategory(rows, categoryId);
+  const rank = (row: CampaignRow): number => {
+    const map = row.categoryPriorities;
+    const value = map && typeof map === "object" && !Array.isArray(map) ? (map as Record<string, unknown>)[categoryId] : undefined;
+    return typeof value === "number" && Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
+  };
+  const ordered = rows
+    .map((row, index) => ({ row, index, rank: rank(row) }))
+    .sort((a, b) => (a.rank === b.rank ? a.index - b.index : a.rank - b.rank))
+    .map(({ row }) => row);
 
   return (limit ? ordered.slice(0, limit) : ordered).map((row) => toProject(row, locale));
 }
@@ -455,36 +379,19 @@ export async function listProjectsInCategory(
  * `PRODUCTION_SEO_CONTRACT.md` gives every language its own slug and a visitor
  * on `/fr/projects/<french-slug>` must resolve.
  */
-export async function getProject(slug: string, locale: string, draft?: PublicPreviewDraft): Promise<MinbarProject | null> {
+export async function getProject(slug: string, locale: string): Promise<MinbarProject | null> {
   /* `id` is a Mongo ObjectId column: handing it an arbitrary slug makes Prisma
      throw rather than miss, which turns every unknown project URL into a 500
      instead of a 404. `whereByIdOrAnyLocaleSlug` only matches on `id` when the
      key actually looks like one. */
-  let row = (draft?.seed ?? await prisma.campaign.findFirst({
+  const row = (await prisma.campaign.findFirst({
     where: {
-      AND: [...(draft ? [] : [{ isActive: true }]), NOT_SOFT_DELETED, whereByIdOrAnyLocaleSlug(slug, "translations", true)],
+      AND: [{ isActive: true }, NOT_SOFT_DELETED, whereByIdOrAnyLocaleSlug(slug)],
     },
     select: selectFor(locale),
   })) as unknown as CampaignRow | null;
 
-  let redirectedFrom: string | undefined;
-  if (!row && !draft) {
-    const alias = await prisma.campaignSlugRedirect.findUnique({
-      where: { locale_slug: { locale, slug } },
-      select: { campaignId: true },
-    });
-    if (alias) {
-      row = (await prisma.campaign.findFirst({
-        where: { AND: [{ id: alias.campaignId }, { isActive: true }, NOT_SOFT_DELETED] },
-        select: selectFor(locale),
-      })) as unknown as CampaignRow | null;
-      if (row) redirectedFrom = slug;
-    }
-  }
-
-  if (!row) return null;
-  const project = toProject(applyPublicPreview(row, draft), locale, true);
-  return redirectedFrom ? { ...project, redirectedFrom } : project;
+  return row ? toProject(row, locale, true) : null;
 }
 
 /**
@@ -649,25 +556,34 @@ export async function listProjectUpdates(
 ): Promise<MinbarProjectUpdate[]> {
   const rows = await prisma.update.findMany({
     where: { campaignId: projectId },
-    select: { id: true, title: true, description: true, image: true, videoUrl: true, createdAt: true, translations: { where: translationLocaleWhere(locale), select: { locale: true, title: true, description: true } } },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      image: true,
+      videoUrl: true,
+      createdAt: true,
+      translations: {
+        where: translationLocaleWhere(locale),
+        select: { locale: true, title: true, description: true },
+      },
+    },
     orderBy: { createdAt: "desc" },
   });
-  const videos = await prisma.video.findMany({
-    where: { OR: [{ type: "ACHIEVEMENT", campaignIds: { has: projectId } }, ...(rows.length ? [{ sourceUpdateId: { in: rows.map(row => row.id) } }] : [])] },
-    select: { id: true, sourceUpdateId: true, campaignIds: true, type: true, isActive: true, localeFilter: true, title: true, description: true, thumbnail: true, url: true, youtubeId: true, startSeconds: true, createdAt: true, translations: { where: translationLocaleWhere(locale), select: { locale: true, title: true, description: true } } },
-    orderBy: [{ order: "asc" }, { createdAt: "desc" }],
+
+  return rows.map((row) => {
+    const t = pickTranslation(row.translations, locale);
+    return {
+      id: row.id,
+      title: t?.title || row.title,
+      text: t?.description || row.description,
+      image: row.image,
+      videoUrl: row.videoUrl ?? null,
+      // Serialised here so the value crossing to the client is a plain string;
+      // the page formats it for the locale.
+      createdAt: row.createdAt.toISOString(),
+    };
   });
-  const canonicalUpdates = new Set(videos.map(video => video.sourceUpdateId).filter(Boolean));
-  const visibleVideos = videos.filter(video => video.type === "ACHIEVEMENT" && video.isActive && video.campaignIds.includes(projectId) && (!video.localeFilter.length || video.localeFilter.includes(locale)));
-  const canonicalSources = new Set(visibleVideos.map(video => describeVideoSource(video).watchUrl));
-  const updates = rows.filter(row => !canonicalUpdates.has(row.id) && (!row.videoUrl || !canonicalSources.has(describeVideoSource({ url: row.videoUrl }).watchUrl))).map(row => {
-    const translation = pickTranslation(row.translations, locale);
-    return { id: row.id, title: translation?.title || row.title, text: translation?.description || row.description, image: row.image, videoUrl: row.videoUrl, createdAt: row.createdAt.toISOString() };
-  });
-  return [...visibleVideos.map(video => {
-    const translation = pickTranslation(video.translations, locale);
-    return { id: video.id, title: translation?.title || video.title, text: translation?.description ?? video.description ?? "", image: video.thumbnail, videoUrl: describeVideoSource(video).watchUrl, createdAt: video.createdAt.toISOString() };
-  }), ...updates];
 }
 
 /**
@@ -682,11 +598,7 @@ export async function listRelatedProjects(
   locale: string,
   count = 3
 ): Promise<MinbarProject[]> {
-  const [all, programmeIds] = await Promise.all([
-    listProjects(locale),
-    project.baseSlug === "al-quds-home-restoration" ? getRestorationProgrammeProjectIds() : Promise.resolve(undefined),
-  ]);
-  if (programmeIds !== undefined) return selectProgrammeRelatedProjects(all, programmeIds, project.id);
+  const all = await listProjects(locale);
   const others = all.filter((p) => p.slug !== project.slug);
   const sameRegion = others.filter((p) => p.region && p.region === project.region);
   const rest = others.filter((p) => !p.region || p.region !== project.region);

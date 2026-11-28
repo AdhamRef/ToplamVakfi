@@ -3,8 +3,7 @@
 import { useLiveDonationRefresh } from "@/hooks/useLiveDonationRefresh";
 import MultiPick from "@/components/dashboard/MultiPick";
 
-import { DonationFinancialStatus } from "@/components/dashboard/DonationFinancialStatus";
-import type { DonationFinancialSummary } from "@/lib/dashboard/donation-financial-summary";
+import { DonationFinancialStatus, type DonationFinancialSummary } from "@/components/dashboard/DonationFinancialStatus";
 
 import { DashboardFilterPanel } from "@/components/dashboard/DashboardFilterPanel";
 import { normalizeDashboardCampaignFilterOptions, dashboardCampaignBelongsToCategory } from "@/lib/dashboard/home-campaign-filter";

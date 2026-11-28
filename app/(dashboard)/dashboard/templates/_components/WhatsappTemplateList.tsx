@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { resolveTemplateKind } from "@/lib/communication/template-kind";
 import axios from "axios";
 import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,6 @@ import {
   Eye,
   DownloadCloud,
   RefreshCw,
-  Info,
   Archive,
   ArchiveRestore,
 } from "lucide-react";
@@ -66,16 +66,6 @@ interface WhatsappTemplateRow {
   lastSyncError: string | null;
 }
 
-interface ImportSummary {
-  status: "ok" | "missing_config" | "not_implemented" | "failed";
-  messageAr: string;
-  imported: number;
-  updated: number;
-  skipped: number;
-  total: number;
-  error?: string | null;
-}
-
 const APPROVAL_PILL: Record<string, string> = {
   approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
   in_review: "bg-amber-50 text-amber-700 border-amber-200",
@@ -89,26 +79,25 @@ const APPROVAL_PILL: Record<string, string> = {
 };
 
 const APPROVAL_LABEL: Record<string, string> = {
-  get approved() { return dt("معتمد"); },
+  get approved() { return dt("معتمد في الحساب الافتراضي"); },
   get in_review() { return dt("قيد المراجعة"); },
   get pending() { return dt("قيد المراجعة"); },
   get rejected() { return dt("مرفوض"); },
   get paused() { return dt("موقوف مؤقتًا"); },
   get disabled() { return dt("معطّل"); },
   get in_appeal() { return dt("قيد الاستئناف"); },
-  get missing_in_waba() { return dt("غير متاح في كل الحسابات"); },
+  get missing_in_waba() { return dt("غير متاح في الحساب الافتراضي"); },
   get unknown() { return dt("غير معروف"); },
 };
 
 export function WhatsappTemplateList() {
+  const [search, setSearch] = React.useState("");
   const [templates, setTemplates] = React.useState<WhatsappTemplateRow[]>([]);
   const [directSendEnabled, setDirectSendEnabled] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [section, setSection] = React.useState<"SYSTEM" | "CAMPAIGN">("CAMPAIGN");
   const [archiveView, setArchiveView] = React.useState<"ACTIVE" | "ARCHIVED">("ACTIVE");
-  const [importing, setImporting] = React.useState(false);
   const [syncingMeta, setSyncingMeta] = React.useState(false);
-  const [importStatus, setImportStatus] = React.useState<ImportSummary | null>(null);
   const [editor, setEditor] = React.useState<{ open: boolean; id: string | null }>({
     open: false,
     id: null,
@@ -136,15 +125,11 @@ export function WhatsappTemplateList() {
   }, [fetchAll]);
 
   const visibleTemplates = templates.filter((template) => {
-    const category = String(template.category ?? template.purpose ?? "").toUpperCase();
-    const isSystem =
-      category === "UTILITY" ||
-      category === "TRANSACTIONAL" ||
-      category === "AUTHENTICATION" ||
-      template.kind === "SYSTEM";
-    const bucket = isSystem ? "SYSTEM" : "CAMPAIGN";
+    const bucket = resolveTemplateKind(template);
     const archived = String(template.status ?? "").toUpperCase() === "ARCHIVED";
-    return bucket === section && (archiveView === "ARCHIVED" ? archived : !archived);
+    return bucket === section &&
+      template.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()) &&
+      (archiveView === "ARCHIVED" ? archived : !archived);
   });
 
   const archivedCount = templates.filter((template) => String(template.status ?? "").toUpperCase() === "ARCHIVED").length;
@@ -161,32 +146,16 @@ export function WhatsappTemplateList() {
       );
       await fetchAll();
     } catch (error) {
-      const data = (error as { response?: { data?: { error?: string; detail?: string } } }).response?.data;
-      toast.error([data?.error, data?.detail].filter(Boolean).join(" — ") || dt("فشل تحديث حالات Meta"));
+      const requestError = error as { response?: { data?: { error?: string; detail?: string } } };
+      const data = requestError.response?.data;
+      toast.error(
+        [data?.error, data?.detail].filter(Boolean).join(" — ") ||
+          (requestError.response
+            ? dt("فشل تحديث حالات Meta")
+            : dt("تعذّر الاتصال بالخادم أثناء تحديث القوالب من Meta. تحقّق من الاتصال ثم أعد المحاولة.")),
+      );
     } finally {
       setSyncingMeta(false);
-    }
-  };
-
-  const handleImport = async () => {
-    setImporting(true);
-    try {
-      const res = await axios.post<ImportSummary>("/api/templates/whatsapp/import");
-      setImportStatus(res.data);
-      if (res.data.status === "ok") {
-        toast.success(res.data.messageAr);
-        fetchAll();
-      } else if (res.data.status === "missing_config") {
-        toast(res.data.messageAr, { icon: "⚙️" });
-      } else if (res.data.status === "not_implemented") {
-        toast(res.data.messageAr, { icon: "ℹ️" });
-      } else {
-        toast.error(res.data.messageAr);
-      }
-    } catch {
-      toast.error(dt("فشل استيراد قوالب Twilio"));
-    } finally {
-      setImporting(false);
     }
   };
 
@@ -219,10 +188,17 @@ export function WhatsappTemplateList() {
 
   return (
     <div className="space-y-4">
+      <input
+        aria-label={dt("البحث في القوالب")}
+        placeholder={dt("البحث في القوالب")}
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        className="h-10 w-full rounded-md border px-3 text-sm"
+      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
-          <button type="button" onClick={() => setSection("CAMPAIGN")} className={`rounded-md px-3 py-1.5 text-xs font-medium ${section === "CAMPAIGN" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>{dt("الحملات التسويقية")}</button>
-          <button type="button" onClick={() => setSection("SYSTEM")} className={`rounded-md px-3 py-1.5 text-xs font-medium ${section === "SYSTEM" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>{dt("التلقائية والتوثيق")}</button>
+          <button type="button" aria-pressed={section === "CAMPAIGN"} onClick={() => setSection("CAMPAIGN")} className={`rounded-md px-3 py-1.5 text-xs font-medium ${section === "CAMPAIGN" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>{dt("الحملات التسويقية")} ({templates.filter((template) => resolveTemplateKind(template) === "CAMPAIGN").length})</button>
+          <button type="button" aria-pressed={section === "SYSTEM"} onClick={() => setSection("SYSTEM")} className={`rounded-md px-3 py-1.5 text-xs font-medium ${section === "SYSTEM" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>{dt("التلقائية والتوثيق")} ({templates.filter((template) => resolveTemplateKind(template) === "SYSTEM").length})</button>
         </div>
         <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
           <button type="button" onClick={() => setArchiveView("ACTIVE")} className={`rounded-md px-3 py-1.5 text-xs font-medium ${archiveView === "ACTIVE" ? "bg-slate-900 text-white shadow-sm" : "text-slate-500"}`}>{dt("النشطة")}</button>
@@ -251,10 +227,7 @@ export function WhatsappTemplateList() {
           <p className="text-xs text-muted-foreground">
             {loading ? "…" : dt("{0} قالب واتساب", [visibleTemplates.length])}
           </p>
-          {templates.some((t) => t.provider === "TWILIO") ? (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-slate-200 bg-slate-50 text-[10px] text-slate-600">
-              {templates.filter((t) => t.provider === "TWILIO").length} {dt(" من Twilio")}</span>
-          ) : null}
+
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -266,7 +239,7 @@ export function WhatsappTemplateList() {
             title={dt("جلب أحدث حالات اعتماد القوالب من Meta")}
           >
             {syncingMeta ? <Loader2 className="w-4 h-4 animate-spin" /> : <DownloadCloud className="w-4 h-4" />}
-            {dt("تحديث من Meta")}</Button>
+            {syncingMeta ? dt("جارٍ التحديث من Meta…") : dt("تحديث من Meta")}</Button>
           <Button
             size="sm"
             variant="outline"
@@ -285,34 +258,8 @@ export function WhatsappTemplateList() {
         </div>
       </div>
 
-      {importStatus && importStatus.status !== "ok" ? (
-        <div
-          className={cn(
-            "rounded-lg border p-3 text-sm flex items-start gap-2",
-            importStatus.status === "missing_config"
-              ? "border-amber-200 bg-amber-50 text-amber-800"
-              : importStatus.status === "not_implemented"
-              ? "border-sky-200 bg-sky-50 text-sky-800"
-              : "border-rose-200 bg-rose-50 text-rose-800"
-          )}
-        >
-          <Info className="w-4 h-4 mt-0.5 shrink-0" />
-          <div>
-            <p className="font-medium">{importStatus.messageAr}</p>
-            {importStatus.error ? (
-              <p className="text-[11px] mt-1 opacity-80 font-mono break-all">
-                {importStatus.error}
-              </p>
-            ) : null}
-            {importStatus.status === "missing_config" ? (
-              <p className="text-[11px] mt-1 opacity-80">
-                {dt("أضف TWILIO_ACCOUNT_SID و TWILIO_AUTH_TOKEN في إعدادات البيئة ثم أعِد المحاولة. لن يتم تخزين هذه القيم في سجل التدقيق.")}</p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      <div className="rounded-lg border border-border overflow-hidden">
+      <p className="text-xs leading-6 text-slate-500">{dt("تُعرض حالات الاعتماد للحساب الافتراضي فقط. الأرقام الأخرى للمحادثات المباشرة.")}</p>
+      <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm text-start">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/80">
@@ -369,11 +316,7 @@ export function WhatsappTemplateList() {
                         <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
                           {dtx("منصتنا: {0}", [String(t.category ?? t.purpose ?? t.templateType ?? "—").toUpperCase()])}
                         </span>
-                        {t.provider === "TWILIO" ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-slate-200 bg-slate-50 text-slate-600 text-[10px]">
-                            Twilio
-                          </span>
-                        ) : null}
+
                       </div>
                     </td>
                     <td className="py-3 px-4 align-top">
@@ -526,6 +469,7 @@ export function WhatsappTemplateList() {
 
       {editor.open && (
         <WhatsappTemplateEditorDialog
+          initialKind={section}
           id={editor.id}
           open={editor.open}
           onOpenChange={(open) => {

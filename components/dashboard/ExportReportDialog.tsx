@@ -14,6 +14,7 @@
  * this dialog just collects the inputs.
  */
 
+import { DONATION_PROVIDER_OPTIONS } from "@/lib/dashboard/donation-provider-filter";
 import { useEffect, useMemo, useState } from "react";
 import {
   Dialog,
@@ -87,18 +88,20 @@ export interface ExportReportDialogProps {
 
 export interface ExportFormState {
   format: ExportFormat;
+  reportLanguage?: "ar" | "en";
   period: "day" | "week" | "month" | "all" | "custom";
   start: string;             // YYYY-MM-DD
   end: string;
   categoryId: string;
   campaignId: string;
-  status: "all" | "PAID" | "PENDING" | "FAILED";
+  status: "all" | "RESOLVED" | "PAID" | "PENDING" | "FAILED";
   type: "all" | "ONE_TIME" | "MONTHLY";
   subStatus: "all" | "ACTIVE" | "PAUSED" | "CANCELLED" | "PAYMENT_FAILED";
   /** Recurring plan cadence. */
   frequency: "all" | "DAILY" | "FRIDAY" | "MONTHLY";
   locale: string;
   country: string;
+  provider?: string;
   subscriptionOnly: boolean;
   sortBy: "date" | "amount";
   sortOrder: "asc" | "desc";
@@ -107,6 +110,7 @@ export interface ExportFormState {
 
 export const EXPORT_DEFAULTS: ExportFormState = {
   format: "xlsx",
+  reportLanguage: "ar",
   period: "all",
   start: "",
   end: "",
@@ -142,6 +146,7 @@ function resolveDateRange(state: ExportFormState): { start: string; end: string 
 function buildQuery(endpoint: string, state: ExportFormState, fields: ExportReportDialogProps["enabledFields"]): string {
   const params = new URLSearchParams();
   params.set("format", state.format);
+  params.set("reportLanguage", state.reportLanguage ?? "ar");
 
   if (fields.period || fields.dateRange) {
     const { start, end } = resolveDateRange(state);
@@ -158,6 +163,7 @@ function buildQuery(endpoint: string, state: ExportFormState, fields: ExportRepo
   if (fields.frequency && state.frequency !== "all") params.set("frequency", state.frequency);
   if (fields.locale && state.locale !== "all") params.set("locale", state.locale);
   if (fields.country && state.country !== "all") params.set("country", state.country);
+  if (state.provider && state.provider !== "all") params.set("provider", state.provider);
   if (fields.subscriptionOnly && state.subscriptionOnly) params.set("subscriptionOnly", "true");
   if (fields.sort) {
     params.set("sortBy", state.sortBy);
@@ -242,6 +248,14 @@ export function ExportReportDialog(props: ExportReportDialogProps) {
           )}
         </DialogHeader>
 
+        <label className="grid gap-2 text-sm font-medium">
+          {dt("لغة التقرير")}
+          <select className="h-10 rounded-md border bg-background px-3" value={state.reportLanguage ?? "ar"}
+            onChange={(event) => setField("reportLanguage", event.target.value as "ar" | "en")}>
+            <option value="ar">العربية</option>
+            <option value="en">English</option>
+          </select>
+        </label>
         {/* Format toggle */}
         <div className="grid grid-cols-2 gap-3 my-2">
           <button
@@ -369,10 +383,11 @@ export function ExportReportDialog(props: ExportReportDialogProps) {
               >
                 <SelectTrigger className="text-start"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">{dt("الكل")}</SelectItem>
+                  <SelectItem value="RESOLVED">{dt("ناجح وفاشل فقط")}</SelectItem>
                   <SelectItem value="PAID">{dt("ناجح")}</SelectItem>
-                  <SelectItem value="PENDING">{dt("قيد التأكيد")}</SelectItem>
                   <SelectItem value="FAILED">{dt("فاشل")}</SelectItem>
+                  <SelectItem value="PENDING">{dt("محاولات بحاجة لتحقق")}</SelectItem>
+                  <SelectItem value="all">{dt("كل الحالات (مع غير المحسومة)")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -390,7 +405,7 @@ export function ExportReportDialog(props: ExportReportDialogProps) {
                 <SelectContent>
                   <SelectItem value="all">{dt("الكل")}</SelectItem>
                   <SelectItem value="ONE_TIME">{dt("لمرة واحدة")}</SelectItem>
-                  <SelectItem value="MONTHLY">{dt("شهري")}</SelectItem>
+                  <SelectItem value="MONTHLY">{dt("متكرر")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -428,7 +443,7 @@ export function ExportReportDialog(props: ExportReportDialogProps) {
                 <SelectContent>
                   <SelectItem value="all">{dt("كل الدوريات")}</SelectItem>
                   <SelectItem value="DAILY">{dt("يومي")}</SelectItem>
-                  <SelectItem value="FRIDAY">{dt("أسبوعياً")}</SelectItem>
+                  <SelectItem value="FRIDAY">{dt("تبرع كل جمعة")}</SelectItem>
                   <SelectItem value="MONTHLY">{dt("شهري")}</SelectItem>
                 </SelectContent>
               </Select>
@@ -474,6 +489,14 @@ export function ExportReportDialog(props: ExportReportDialogProps) {
               </Select>
             </div>
           )}
+
+          {state.provider !== undefined ? <div className="space-y-1.5">
+            <Label htmlFor="export-provider" className="text-xs font-medium text-slate-600">{dt("بوابة الدفع")}</Label>
+            <Select value={state.provider} onValueChange={value => setField("provider", value)}>
+              <SelectTrigger id="export-provider" className="text-start"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="all">{dt("كل البوابات")}</SelectItem>{DONATION_PROVIDER_OPTIONS.map(option => <SelectItem key={option.value} value={option.value}>{option.value === "BANK_TRANSFER" ? dt("تحويل بنكي") : option.label}</SelectItem>)}<SelectItem value="__unset">{dt("غير محدد")}</SelectItem></SelectContent>
+            </Select>
+          </div> : null}
 
           {/* Sort */}
           {enabledFields.sort && (
@@ -528,8 +551,8 @@ export function ExportReportDialog(props: ExportReportDialogProps) {
         {enabledFields.subscriptionOnly && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 mt-2">
             <div className="text-start">
-              <div className="text-sm font-medium text-slate-700">{dt("الاشتراكات الشهرية فقط")}</div>
-              <div className="text-xs text-slate-500">{dt("عرض التبرعات المرتبطة بدفعات شهرية")}</div>
+              <div className="text-sm font-medium text-slate-700">{dt("الاشتراكات المتكررة فقط")}</div>
+              <div className="text-xs text-slate-500">{dt("عرض التبرعات المرتبطة باشتراك دوري")}</div>
             </div>
             <Switch
               checked={state.subscriptionOnly}
@@ -570,3 +593,5 @@ export function ExportReportDialog(props: ExportReportDialogProps) {
     </Dialog>
   );
 }
+
+

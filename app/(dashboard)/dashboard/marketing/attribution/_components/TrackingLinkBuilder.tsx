@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 import { SLUGS, type MinbarRoute } from "@/lib/minbar/routes";
 import { dashDir, dt } from "@/lib/dashboard/i18n";
 
-type PageKind = "home" | "campaigns" | "campaigns_legacy" | "bank_transfer" | "terms" | "privacy" | "donation_policy" | "cookies" | "accessibility" | "campaign" | "category" | "super_category" | "blog" | "blog_post" | "blog_post_category" | "about_us" | "contact_us" | "profile" | "success" | "success_donation" | "auth_signin" | "zakat" | "zakat_calculator" | "waqf" | "recurring" | "aqsa" | "jerusalem" | "reports" | "news" | "programs" | "achievement_videos" | "endorsement_videos" | "publications" | "courses" | "volunteer" | "partner" | "bank_accounts" | "cart";
+// ToplamVakfi: Minber-only pages (waqf, al-Aqsa, Jerusalem, video pages, publications, courses) are not offered.
+type PageKind = "home" | "campaigns" | "campaigns_legacy" | "bank_transfer" | "terms" | "privacy" | "donation_policy" | "cookies" | "accessibility" | "campaign" | "category" | "super_category" | "blog" | "blog_post" | "blog_post_category" | "about_us" | "contact_us" | "profile" | "success" | "success_donation" | "auth_signin" | "zakat" | "zakat_calculator" | "recurring" | "reports" | "news" | "programs" | "volunteer" | "partner" | "bank_accounts" | "cart";
 type LinkMode = "standard" | "marketing";
 type MarketingPlatform = "meta" | "google_ads" | "tiktok" | "x" | "snapchat" | "email" | "whatsapp" | "sms" | "organic";
 
@@ -69,17 +70,10 @@ const PAGE_OPTIONS: { id: PageKind; label: string; hint?: string }[] = [
   { id: "auth_signin", get label() { return dt("تسجيل الدخول"); } },
   { id: "zakat", get label() { return dt("التبرع بالزكاة"); } },
   { id: "zakat_calculator", get label() { return dt("حاسبة الزكاة"); } },
-  { id: "waqf", get label() { return dt("مشاريع الوقف"); } },
   { id: "recurring", get label() { return dt("التبرع الدوري"); } },
-  { id: "aqsa", get label() { return dt("المسجد الأقصى"); } },
-  { id: "jerusalem", get label() { return dt("القدس والبلدة القديمة"); } },
   { id: "reports", get label() { return dt("الإنجازات والتقارير"); } },
   { id: "news", get label() { return dt("الأخبار"); } },
   { id: "programs", get label() { return dt("البرامج المصورة"); } },
-  { id: "achievement_videos", get label() { return dt("الإنجازات بالفيديو"); } },
-  { id: "endorsement_videos", get label() { return dt("التزكيات بالفيديو"); } },
-  { id: "publications", get label() { return dt("إصدارات المؤسسة"); } },
-  { id: "courses", get label() { return dt("الدورات"); } },
   { id: "volunteer", get label() { return dt("التطوع"); } },
   { id: "partner", get label() { return dt("كن شريكًا"); } },
   { id: "bank_accounts", get label() { return dt("الحسابات البنكية"); } },
@@ -127,11 +121,10 @@ function needsResourcePick(kind: PageKind) {
 const NON_AD_DESTINATIONS = new Set<PageKind>(["profile", "success", "success_donation", "auth_signin", "cart"]);
 
 const STATIC_DESTINATIONS: Partial<Record<PageKind, MinbarRoute>> = {
-  zakat: "zakat", zakat_calculator: "zakatCalculator", waqf: "waqf",
-  recurring: "recurring", aqsa: "aqsa", jerusalem: "jerusalem",
+  zakat: "zakat", zakat_calculator: "zakatCalculator",
+  recurring: "recurring",
   reports: "reports", news: "news", programs: "programs",
-  achievement_videos: "achievementVideos", endorsement_videos: "endorsementVideos",
-  publications: "publications", courses: "courses", volunteer: "volunteer",
+  volunteer: "volunteer",
   partner: "partner", bank_accounts: "bankAccounts", cart: "cart",
   terms: "terms", privacy: "privacy", donation_policy: "donationPolicy", cookies: "cookies", accessibility: "accessibility",
 };
