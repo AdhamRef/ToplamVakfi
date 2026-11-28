@@ -2,8 +2,8 @@ export const INSTITUTION_EMAIL_LOGO_PATH = "/minbar/assets/logo-horizontal.png";
 
 /** Email clients cannot resolve relative paths; many strip base64 image URLs.
  * Repair the identifiable institutional logo without replacing donor/project photos. */
-export function normalizeEmailAssets(html: string, siteUrl = "https://toplamvakfi.org"): string {
-  let origin = "https://toplamvakfi.org";
+export function normalizeEmailAssets(html: string, siteUrl = "https://toplumsalvakfi.org"): string {
+  let origin = "https://toplumsalvakfi.org";
   try { const site = new URL(siteUrl); if (site.protocol === "https:") origin = site.origin; } catch {}
   return html.replace(/<(?:img|a)\b[^>]*>/gi, tag => {
     const isImage = /^<img\b/i.test(tag);

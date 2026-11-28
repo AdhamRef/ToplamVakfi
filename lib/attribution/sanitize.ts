@@ -154,7 +154,7 @@ export function safeAcquisitionLandingPage(attribution: Record<string, unknown> 
     const safe = safeAttributionUrl(candidate);
     if (!safe || isPaymentReturnPage(safe)) continue;
     const host = new URL(safe).hostname.toLowerCase();
-    if (host === "toplamvakfi.org" || host.endsWith(".toplamvakfi.org") || host === "toplamvakfi.vercel.app") {
+    if (host === "toplumsalvakfi.org" || host.endsWith(".toplumsalvakfi.org") || host === "toplumsalvakfi.vercel.app") {
       return safe;
     }
   }

@@ -10,8 +10,8 @@ export type SourceChannel = (typeof SOURCE_CHANNELS)[number];
 
 // The charity's own site (NEXT_PUBLIC_SITE_URL, default as in lib/seo.ts). Kept import-free for the route tests.
 const OWN_HOST = (() => {
-  try { return new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://ToplamVakfi.org").hostname.toLowerCase().replace(/^www\./, ""); }
-  catch { return "toplamvakfi.org"; }
+  try { return new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://toplumsalvakfi.org").hostname.toLowerCase().replace(/^www\./, ""); }
+  catch { return "toplumsalvakfi.org"; }
 })();
 const OWN_HOSTS = { test: (h: string) => h === OWN_HOST || h.endsWith("." + OWN_HOST) };
 const PAYMENT_HOSTS = /(paypal\.com|stripe\.com|albaraka|payfor|qnb|3dsecure|acs\.|bkm\.com\.tr)/i;

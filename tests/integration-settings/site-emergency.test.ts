@@ -23,7 +23,7 @@ test("full closure keeps the dashboard, login, admin APIs, cron and every bank c
 test("the donor sees the notice in Arabic, Turkish, English or Albanian; other languages read English", () => {
   assert.match(pauseTexts("ar").refused, /التبرع متوقف مؤقتاً/); assert.match(pauseTexts("tr").banner, /Bağış/);
   assert.match(pauseTexts("sq").refused, /Dhurimet/); assert.equal(pauseTexts("de"), pauseTexts("en")); assert.equal(pauseTexts(null), pauseTexts("en"));
-  assert.equal(requestLocale("tr", null), "tr"); assert.equal(requestLocale(undefined, "https://toplamvakfi.org/sq/checkout"), "sq");
+  assert.equal(requestLocale("tr", null), "tr"); assert.equal(requestLocale(undefined, "https://toplumsalvakfi.org/sq/checkout"), "sq");
   assert.equal(requestLocale(undefined, null), null);
   assert.equal(isEmergencyMode("DONATIONS"), true); assert.equal(isEmergencyMode("on"), false);
 });

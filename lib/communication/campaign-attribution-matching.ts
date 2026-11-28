@@ -86,7 +86,7 @@ function normalized(value: string | null | undefined): string | null {
 
 function paramsFor(url: string): URLSearchParams | null {
   try {
-    return new URL(url, "https://toplamvakfi.org").searchParams;
+    return new URL(url, "https://toplumsalvakfi.org").searchParams;
   } catch {
     return null;
   }
