@@ -7,7 +7,7 @@ import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'rea
 import { localeDirection } from "@/lib/locales";
 import SessionProvider from '@/components/providers/SessionProvider';
 import { NextIntlClientProvider } from "next-intl";
-import { Toaster } from "react-hot-toast";
+import { Toaster, ToastBar, toast as hotToast } from "react-hot-toast";
 import { ConfettiProvider } from "@/components/providers/confetti-provider";
 import { CurrencyProvider } from "@/context/CurrencyContext";
 import { CurrencyFromUrlSync } from "@/components/CurrencyFromUrlSync";
@@ -37,6 +37,7 @@ import { DashboardTextTranslator } from "./_shell/DashboardTextTranslator";
 import { DashboardAutoEnhancements } from "./_components/DashboardAutoEnhancements";
 import { ProjectEditorSectionsEnhancer } from "./_components/ProjectEditorSectionsEnhancer";
 import { dt, parseDashLocale, setDashLocale } from "@/lib/dashboard/i18n";
+import { alertOnNewInboxMessages, inboxAlertsEnabled, setInboxTitleCount } from "@/lib/communication/inbox-alerts";
 
 const COLLAPSE_STORAGE_KEY = 'dashboard-nav-collapsed';
 /* Keyed by the group's displayed title, so built per language. */
@@ -192,20 +193,33 @@ function DashboardContent({
   useEffect(() => {
     if (!canUseWhatsappInbox) { setWhatsappInboxCount(0); return; }
     let cancelled = false;
+    let running = false;
+    let last: number | null = null;
     const run = async () => {
+      // With alerts on, keep checking from a background tab: that is when an alert matters most.
+      if (running || (document.hidden && !inboxAlertsEnabled())) return;
+      running = true;
       try {
-        const res = await fetch('/api/dashboard/communication/inbox?filter=needsReply&limit=1', { cache: 'no-store' });
-        if (!res.ok) { if (!cancelled) setWhatsappInboxCount(0); return; }
+        const res = await fetch('/api/dashboard/communication/inbox/conversations?countsOnly=1', { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+        if (!res.ok) return;
         const data = await res.json();
-        if (!cancelled) setWhatsappInboxCount(Math.max(0, Number(data?.needsReply ?? 0)));
-      } catch {
-        if (!cancelled) setWhatsappInboxCount(0);
-      }
+        const count = Number(data?.counts?.all);
+        if (!cancelled && Number.isFinite(count)) {
+          const next = Math.max(0, count);
+          alertOnNewInboxMessages(last, next, { title: dt("رسالة واتساب جديدة"), body: dt("لديك {0} محادثة غير مقروءة", [next]), href: "/dashboard/communication/conversations" });
+          last = next;
+          setWhatsappInboxCount(next);
+        }
+      } catch { /* Retain the last confirmed count during transient failures. */ }
+      finally { running = false; }
     };
     run();
     const timer = setInterval(run, 30000);
     return () => { cancelled = true; clearInterval(timer); };
   }, [canUseWhatsappInbox]);
+
+  // The unread total also shows in the tab title, so it is visible with the dashboard in the background.
+  useEffect(() => { setInboxTitleCount(whatsappInboxCount); }, [whatsappInboxCount]);
 
   /**
    * Same shape for the finance queue: bank-transfer receipts waiting on a decision. The review
@@ -347,9 +361,25 @@ export default function DashboardLayoutClient({
           </ViewUserProfileProvider>
           <ConfettiProvider />
           <Toaster position="top-center" toastOptions={{
-            style: { fontFamily: 'inherit', fontSize: '14px' },
+            style: { fontFamily: 'inherit', fontSize: '14px', whiteSpace: 'pre-line', maxWidth: 560 },
             success: { iconTheme: { primary: '#1F3F4F', secondary: '#fff' } },
-          }} />
+            // Problems stay until closed (owner, 2026-11-20): they used to vanish before they could be read.
+            error: { duration: Infinity },
+          }}>
+            {(t) => (
+              <ToastBar toast={t}>
+                {({ icon, message }) => (
+                  <>
+                    {icon}
+                    {message}
+                    {t.type !== 'loading' ? (
+                      <button type="button" onClick={() => hotToast.dismiss(t.id)} aria-label={dt("إغلاق")} className="ms-2 shrink-0 self-start rounded px-1.5 text-slate-500 hover:bg-slate-100">✕</button>
+                    ) : null}
+                  </>
+                )}
+              </ToastBar>
+            )}
+          </Toaster>
         </SessionProvider>
       </CurrencyProvider>
       <Analytics />
