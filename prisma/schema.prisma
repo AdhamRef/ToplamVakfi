@@ -121,6 +121,12 @@ model User {
   messages      Message[]
   creditCards   CreditCard[]
   communicationProfile DonorCommunicationProfile?
+  mergedIntoUserId      String? @db.ObjectId
+  mergedOriginalEmail   String?
+  mergedOriginalPhone   String?
+  /// Explicit successful account registration evidence, including Google One Tap.
+  /// Guest checkout must never set this field. Missing on ambiguous legacy rows.
+  registeredAt          DateTime?
 }
 
 /**
@@ -641,6 +647,8 @@ model Donation {
 
   /// UTM/ads/GA/Meta snapshot from client at checkout (JSON). Server conversions use the same donation id as event_id.
   attribution                  Json?
+  /// Classified donation source (lib/attribution/source-channel.ts), set by /api/cron/donation-source.
+  sourceChannel                String?
   /// Set when Meta CAPI + GA4 MP "Donate" success events were sent for this row (idempotent).
   conversionEventsSentAt       DateTime?
   /// Set when Meta CAPI "DonateFailed" event was sent for this row (idempotent). Feeds lookalike audiences for almost-donors.
@@ -808,6 +816,8 @@ model DonationItem {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  /// Per-channel accepted/failed/uncertain outcomes; old records may omit it.
+  giftDeliveryState Json?
 }
 
 model DonationCategoryItem {
@@ -2059,6 +2069,7 @@ model DonorCommunicationProfile {
   metadata            Json?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
+  lastWhatsappMarketingAt DateTime?
 
   @@index([preferredLocale])
   @@index([countryCode])
@@ -2116,6 +2127,8 @@ model CommunicationGlobalControl {
   updatedBy     String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  whatsappMarketingCooldownDays       Int?     @default(0)
+  whatsappMarketingCooldownConfigured Boolean  @default(false)
 }
 
 
@@ -2364,3 +2377,255 @@ model BankAccountTranslation {
  */
 
 
+
+
+/// The official receipt number for a confirmed donation. The donation id is
+/// the internal reference; this is the number the accounting document shows
+/// and the finance team files by.
+model IssuedCertificate {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  requestKey String @unique
+  inputHash String
+  kind String
+  locale String
+  donorName String
+  recipientName String
+  recipientEmail String?
+  recipientPhone String?
+  serial String
+  issuedAt DateTime
+  document Json
+  deliveryState Json?
+  deliveryLock String?
+  deliveryLockUntil DateTime?
+  createdById String @db.ObjectId
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
+model CommunicationContactFrequency {
+  id String @id @map("_id") @db.ObjectId
+  lastSentAt DateTime?
+  reservationToken String?
+}
+
+/// A themed landing page that gathers content of every kind.
+///
+/// A `Category` groups campaigns and nothing else. A super category is the
+/// programme around them: it carries its own page  hero, verse, wordmark,
+/// accent colour, calls to action  and links campaigns, articles, videos,
+/// playlists, courses, reports and booklets, in an order an editor chooses.
+/// ʿIbādan Lanā (`/projects/ibadan-lana`) was such a page hand-written in JSX
+/// with its copy in the i18n bundle; it is now a row here.
+///
+/// The page's shape is `blocks`, so an editor can add a press panel or drop the
+/// film without a deploy. Arabic lives on this row and every other language in
+/// `SuperCategoryTranslation`, the same split every other content model uses.
+model SuperCategory {
+  id   String @id @default(auto()) @map("_id") @db.ObjectId
+  slug String @unique
+
+  // ── Hero, Arabic master copy ──
+  title    String
+  subtitle String?
+  /// The paragraph under the heading.
+  intro    String?
+
+  /// The verse the page opens with. Always shown in Arabic, whatever the
+  /// edition  `verseTranslation` is the translation of the meaning and is what
+  /// changes per locale.
+  verseArabic      String?
+  verseTranslation String?
+  verseAttribution String?
+
+  // ── Customisation ──
+  heroImage        String?
+  /// Optional localized hero images; keys are enabled locales (ar/tr/en/fr).
+  heroImageLocales Json?
+  /// Use localized images when available, otherwise the shared hero image.
+  heroImageMode    String @default("shared")
+  /// The programme's wordmark. A locale may override it in its translation row
+  /// when the lockup is script-specific.
+  logoImage        String?
+  /// Hero ground, as a CSS colour. Everything else on the page is the site palette.
+  accentColor      String?
+  /// A film embedded in the hero beside the copy.
+  heroVideoId      String?
+  /// Locales the hero film is shown in; empty means every locale. An Arabic
+  /// recording with no subtitled cut should not be played at a reader who
+  /// cannot follow it.
+  heroVideoLocales String[] @default([])
+
+  ctaPrimaryLabel   String?
+  ctaPrimaryHref    String?
+  ctaSecondaryLabel String?
+  ctaSecondaryHref  String?
+  ctaTertiaryLabel  String?
+  ctaTertiaryHref   String?
+
+  // ── Search ──
+  metaTitle       String?
+  metaDescription String?
+
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+
+  blocks       SuperCategoryBlock[]
+  items        SuperCategoryItem[]
+  translations SuperCategoryTranslation[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  editorVersion String?
+  editorReviews Json?
+  imageAlt      String?
+  seoKeyword    String?
+  ogTitle       String?
+  ogDescription String?
+  ogImage       String?
+  seoNoIndex    String?
+  faqContent    String?
+
+  @@index([isActive, order])
+  previousSlugs String[] @default([])
+  slugChanges Json?
+  @@index([previousSlugs])
+
+}
+
+model SuperCategoryTranslation {
+  id              String @id @default(auto()) @map("_id") @db.ObjectId
+  superCategoryId String @db.ObjectId
+  locale          String
+
+  title            String
+  subtitle         String?
+  intro            String?
+  verseTranslation String?
+  verseAttribution String?
+  /// Per-locale wordmark; falls back to the parent's when empty.
+  logoImage        String?
+
+  ctaPrimaryLabel   String?
+  ctaSecondaryLabel String?
+  ctaTertiaryLabel  String?
+
+  metaTitle       String?
+  metaDescription String?
+
+  superCategory SuperCategory @relation(fields: [superCategoryId], references: [id], onDelete: Cascade)
+  imageAlt      String?
+  seoKeyword    String?
+  ogTitle       String?
+  ogDescription String?
+  ogImage       String?
+  seoNoIndex    String?
+  faqContent    String?
+
+  @@unique([superCategoryId, locale])
+  slug String?
+
+}
+
+/// One section of a super category's page, in the order it is rendered.
+model SuperCategoryBlock {
+  id              String                 @id @default(auto()) @map("_id") @db.ObjectId
+  superCategoryId String                 @db.ObjectId
+  kind            SuperCategoryBlockKind
+
+  /// Anchor id, so a hero call to action can jump to this block.
+  anchor    String?
+  eyebrow   String?
+  title     String?
+  subtitle  String?
+  body      String?
+  linkLabel String?
+  linkUrl   String?
+  image     String?
+  /// `VIDEO` blocks only.
+  youtubeId String?
+  /// `PLAYLIST_EPISODES` blocks only  the playlist whose episodes are shown.
+  refId     String? @db.ObjectId
+  /// Caps how many linked items a grid block renders; null renders them all.
+  maxItems  Int?
+
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+
+  translations  SuperCategoryBlockTranslation[]
+  superCategory SuperCategory                   @relation(fields: [superCategoryId], references: [id], onDelete: Cascade)
+
+  @@index([superCategoryId, order])
+}
+
+model SuperCategoryBlockTranslation {
+  id      String @id @default(auto()) @map("_id") @db.ObjectId
+  blockId String @db.ObjectId
+  locale  String
+
+  eyebrow   String?
+  title     String?
+  subtitle  String?
+  body      String?
+  linkLabel String?
+
+  block SuperCategoryBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+
+  @@unique([blockId, locale])
+}
+
+/// A pointer from a super category to one row of one content model.
+model SuperCategoryItem {
+  id              String                @id @default(auto()) @map("_id") @db.ObjectId
+  superCategoryId String                @db.ObjectId
+  kind            SuperCategoryItemKind
+  /// Id of the referenced Campaign / Post / Video / VideoPlaylist / Course /
+  /// Report / Booklet.
+  refId           String                @db.ObjectId
+  order           Int                   @default(0)
+
+  superCategory SuperCategory @relation(fields: [superCategoryId], references: [id], onDelete: Cascade)
+
+  @@unique([superCategoryId, kind, refId])
+  @@index([superCategoryId, kind, order])
+}
+
+/// What a block renders.
+///
+/// The seven plural kinds render the super category's linked items of that kind
+/// as a grid. `TEXT` is a free block  eyebrow, heading, body and a link, which
+/// is what a press mention or an explanatory panel needs. `VIDEO` embeds one
+/// film by its YouTube id. `PLAYLIST_EPISODES` renders the episodes of the one
+/// playlist named by `refId`, which is a different thing from a grid of
+/// playlists.
+enum SuperCategoryBlockKind {
+  CAMPAIGNS
+  POSTS
+  VIDEOS
+  PLAYLISTS
+  COURSES
+  REPORTS
+  BOOKLETS
+  TEXT
+  VIDEO
+  PLAYLIST_EPISODES
+}
+
+/// What a `SuperCategoryItem` points at.
+///
+/// The referenced row is addressed by id rather than by a Prisma relation: a
+/// two-sided m-n relation per kind would mean adding a mirrored scalar array to
+/// seven existing models (MongoDB has no join table), and seven relations
+/// between the same pair of models then need explicit names on both ends. One
+/// pointer table costs one extra query per kind on read and keeps every content
+/// model untouched. Rows whose target has since been deleted are skipped by the
+/// reader rather than cascading.
+enum SuperCategoryItemKind {
+  CAMPAIGN
+  POST
+  VIDEO
+  PLAYLIST
+  COURSE
+  REPORT
+  BOOKLET
+}

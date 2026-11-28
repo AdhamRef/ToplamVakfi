@@ -27,6 +27,8 @@ export interface ThanksDocument {
   certificateId: string;
   donationId: string;
   serial: string;
+  /** Manual certificates (dashboard): the issue date printed on the document. */
+  issuedDate?: string;
   donorName: string;
   copy: ThanksCopy;
   verse: CertificateVerse;
@@ -64,7 +66,7 @@ function t(locale: string, ns: string, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
-function certificateVerse(locale: string, id: string): CertificateVerse {
+export function certificateVerse(locale: string, id: string): CertificateVerse {
   const quran = messagesFor(locale).quran as Parameters<typeof verseBlock>[0];
   const block = verseBlock(quran, id, locale);
   return { arabic: block.arabic, translation: block.translation };
