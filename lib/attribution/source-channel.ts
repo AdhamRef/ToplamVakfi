@@ -8,7 +8,12 @@
 export const SOURCE_CHANNELS = ["facebook", "instagram", "whatsapp", "email", "google_ads", "google_search", "tiktok", "direct", "other", "unknown"] as const;
 export type SourceChannel = (typeof SOURCE_CHANNELS)[number];
 
-const OWN_HOSTS = /(^|\.)minberiaksa\.org$/i;
+// The charity's own site (NEXT_PUBLIC_SITE_URL, default as in lib/seo.ts). Kept import-free for the route tests.
+const OWN_HOST = (() => {
+  try { return new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://ToplamVakfi.org").hostname.toLowerCase().replace(/^www\./, ""); }
+  catch { return "toplamvakfi.org"; }
+})();
+const OWN_HOSTS = { test: (h: string) => h === OWN_HOST || h.endsWith("." + OWN_HOST) };
 const PAYMENT_HOSTS = /(paypal\.com|stripe\.com|albaraka|payfor|qnb|3dsecure|acs\.|bkm\.com\.tr)/i;
 
 function str(v: unknown): string { return typeof v === "string" ? v.trim().toLowerCase() : ""; }
