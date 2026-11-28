@@ -48,6 +48,7 @@ test("wiring: the Albaraka charge uses the policy for both the schedule and the 
   const s = fs.readFileSync("lib/donations/albaraka-recurring.ts", "utf8");
   assert.match(s, /const retryAt = nextAttemptAfterDecline\(sub, attempt, now, kind\);/);
   assert.match(s, /const kind = txnResult === "Unknown" \? "soft" : classifyRecurringDecline\(declineIso, reason\);/);
-  assert.match(s, /if \(!rehearsal && shouldTellDonorAboutDecline\(attempt, !retryAt, kind\)\) \{\s*\n\s*runAfterResponse\(\(\) => dispatchEvent\("DONATION_FAILED"/);
+  // ToplamVakfi has no rehearsal cycles, so the donor-message guard has no `!rehearsal &&`.
+  assert.match(s, /if \(shouldTellDonorAboutDecline\(attempt, !retryAt, kind\)\) \{\s*\n\s*runAfterResponse\(\(\) => dispatchEvent\("DONATION_FAILED"/);
   assert.match(s, /\? \{ chargeAttempts: attempt, nextBillingDate: retryAt, lastChargeError: reason\.slice\(0, 300\) \}\s*\n\s*: \{ status: "PAYMENT_FAILED"/, "stopping still keeps the plan for a new card (not a cancellation)");
 });
