@@ -224,6 +224,19 @@
 .mia-scope .fd-partner-row div > span { font-size: 12px; color: var(--fd-muted); }
 .mia-scope .fd-partner-loc { font-size: 12px; color: var(--fd-ink-brand); font-weight: 800; white-space: nowrap; }
 .mia-scope .fd-partner-form { width: min(1180px, calc(100% - 64px)); margin: 36px auto 0; }
+/* Partners as logo cards: logo (or monogram), name, cooperation, country. */
+.mia-scope .fd-partners.fd-partner-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+.mia-scope .fd-partner-card { background: #fff; border: 1px solid #e6eef3; border-radius: 16px; transition: border-color .2s, box-shadow .2s, transform .2s; }
+.mia-scope .fd-partner-card:hover { border-color: rgba(0,162,224,.45); box-shadow: 0 14px 30px rgba(2,52,88,.08); transform: translateY(-2px); }
+.mia-scope .fd-partner-card > a,
+.mia-scope .fd-partner-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 22px 16px 18px; color: inherit; }
+.mia-scope .fd-partner-card > a { padding: 0; width: 100%; }
+.mia-scope .fd-partner-logo { display: grid; place-items: center; width: 100%; height: 84px; margin-bottom: 8px; border-radius: 12px; background: #f6fafd; }
+.mia-scope .fd-partner-logo img { display: block; max-width: 78%; max-height: 64px; width: auto; height: auto; object-fit: contain; }
+.mia-scope .fd-partner-logo i { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg, #e6f5fc, #cdeaf8); color: #0077b3; font-style: normal; font-size: 19px; font-weight: 900; }
+.mia-scope .fd-partner-card h3 { margin: 0; font-size: 14.5px; font-weight: 800; line-height: 1.5; color: var(--fd-ink); }
+.mia-scope .fd-partner-text { font-size: 12.5px; line-height: 1.7; color: var(--fd-muted); }
+.mia-scope .fd-partner-card .fd-partner-loc { margin-top: auto; padding-top: 4px; white-space: normal; }
 .mia-scope .fd-cta-band { text-align: center; padding: 60px 0 70px; }
 .mia-scope .fd-cta-band a {
   display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 32px; border-radius: 999px;
@@ -365,3 +378,10 @@
   .mia-scope .fd-field input, .mia-scope .fd-field select, .mia-scope .fd-field textarea { font-size: 16px; }
   .mia-scope .fd-form .fd-pill[type="submit"] { width: 100%; justify-content: center; }
 }
+
+/* Stories page video box: a play button when a dashboard video is set, the video itself once playing. */
+.mia-scope button.fd-sr-video { width: 100%; padding: 0; border: 0; font: inherit; cursor: pointer; }
+.mia-scope button.fd-sr-video:focus-visible { outline: 3px solid #00a2e0; outline-offset: 3px; }
+.mia-scope .fd-sr-video--playing { position: relative; overflow: hidden; background: #000; }
+.mia-scope .fd-sr-video--playing::after, .mia-scope .fd-sr-video--playing::before { display: none; }
+.mia-scope .fd-sr-video--playing iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }

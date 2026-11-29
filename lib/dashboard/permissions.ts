@@ -144,6 +144,8 @@ const PATH_RULES: { prefix: string; key: DashboardPermissionKey }[] = [
   { prefix: "/dashboard/urgent-banners", key: "siteContent" },
   { prefix: "/dashboard/quick-donation", key: "siteContent" },
   { prefix: "/dashboard/homepage-layout", key: "siteContent" },
+  { prefix: "/dashboard/home-content", key: "siteContent" },
+  { prefix: "/dashboard/partners", key: "siteContent" },
   { prefix: "/dashboard/certificates", key: "siteContent" },
   { prefix: "/dashboard/pixels", key: "pixels" },
   { prefix: "/dashboard/donations", key: "revenue" },

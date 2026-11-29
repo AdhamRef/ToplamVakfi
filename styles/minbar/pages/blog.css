@@ -510,3 +510,9 @@
   .mia-scope .ed-cover { height: 220px; }
   .mia-scope .ed-fcard-body { padding: 18px 18px 20px; }
 }
+
+/* Article pictures and quotations (rich-text "img" / "quote" blocks). */
+.mia-scope .ed-prose .ed-figure { margin: 10px 0; }
+.mia-scope .ed-prose .ed-figure img { display: block; width: 100%; height: auto; max-height: 560px; object-fit: cover; border-radius: 16px; background: #eaf2f8; }
+.mia-scope .ed-prose .ed-figure figcaption { margin-top: 8px; color: #5d7187; font-size: 13px; text-align: center; }
+.mia-scope .ed-prose .ed-quote { margin: 8px 0; padding: 14px 18px; border-inline-start: 4px solid var(--gold); border-radius: 12px; background: #f2f8fc; color: var(--deep); font-size: 16px; font-weight: 700; line-height: 1.9; }

@@ -5,6 +5,7 @@ import type { QuickDonationConfig, QuickProject } from "@/lib/minbar/quick-donat
 import type { HomeSectionId } from "@/lib/minbar/home-layout";
 import type { HomeLists } from "@/lib/minbar/home-layout-read";
 import { photoPool, type HomeZakatTarget } from "@/lib/minbar/home-content";
+import type { HomeStoryView, PartnerView } from "@/lib/minbar/site-content";
 import QuickDonateBar from "./QuickDonateBar";
 import HomeHero from "./HomeHero";
 import { ImpactStrip, ProgramsRow } from "./HomeIntro";
@@ -32,6 +33,9 @@ export default function HomePage({
   lists,
   quick,
   zakat,
+  story,
+  heroImages = [],
+  partners = [],
 }: {
   /** The visible sections after the hero, in display order. */
   sections: HomeSectionId[];
@@ -40,22 +44,31 @@ export default function HomePage({
   quick: { config: QuickDonationConfig; projects: QuickProject[] };
   /** Where the zakat tab's gift goes; null sends the donor to the zakat page. */
   zakat: HomeZakatTarget;
+  /** The featured «قصص من الواقع» story as the dashboard set it. */
+  story?: HomeStoryView;
+  /** The slider pictures from the dashboard; empty keeps the photos below. */
+  heroImages?: string[];
+  /** The partners strip, with logos. */
+  partners?: PartnerView[];
 }) {
   const projectImages = useMemo(() => lists.projects.map((p) => p.image), [lists.projects]);
   const images = useMemo(() => photoPool(projectImages), [projectImages]);
   /* The hero's first slide is the design's own photograph (the LCP image,
      preloaded by the page); the campaigns' pictures follow. */
-  const slides = useMemo(() => photoPool(["/toplum/hero-bg.webp", ...projectImages]).slice(0, 3), [projectImages]);
+  const slides = useMemo(
+    () => (heroImages.length ? heroImages : photoPool(["/toplum/hero-bg.webp", ...projectImages]).slice(0, 3)),
+    [heroImages, projectImages]
+  );
 
   const render: Record<HomeSectionId, () => ReactNode> = {
     impact: () => <ImpactStrip />,
     programs: () => <ProgramsRow images={images} />,
     world: () => <WorldSection />,
     ways: () => <WaysSection projects={lists.projects} images={images} zakat={zakat} />,
-    stories: () => <StoriesSection images={images} />,
+    stories: () => <StoriesSection images={images} story={story} />,
     blog: () => <BlogSection articles={lists.articles} />,
     trust: () => <TrustSection />,
-    partners: () => <PartnersSection />,
+    partners: () => <PartnersSection partners={partners} />,
     faq: () => <FaqSection />,
     cta: () => <ClosingCta />,
   };

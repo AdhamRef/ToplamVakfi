@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { miaPath } from "@/lib/minbar/routes";
 import { ORG } from "@/lib/minbar/org";
 import { cssImage } from "@/lib/minbar/image-url";
-import { HOME_FAQ, HOME_PARTNERS } from "@/lib/minbar/home-content";
+import { HOME_FAQ } from "@/lib/minbar/home-content";
+import { partnerInitials, type HomeStoryView, type PartnerView } from "@/lib/minbar/site-content";
 import { Icon } from "./HomeIntro";
 
 /**
@@ -19,38 +20,73 @@ const PILL_ARROW = <i aria-hidden="true"><span className="tv-arrow">←</span></
 
 /* ── من الميدان ──────────────────────────────────────────────────────────── */
 
-export function StoriesSection({ images }: { images: string[] }) {
+export function StoriesSection({ images, story }: { images: string[]; story?: HomeStoryView }) {
   const locale = useLocale();
   const t = useTranslations("tvHome.stories");
   const stories = miaPath("stories", locale);
+  const [playing, setPlaying] = useState(false);
+  /* Each text is the dashboard's (`/dashboard/home-content`) when set, else the
+     site's own translation. */
+  const text = (key: "title" | "lead" | "storyTitle" | "storyProject" | "storyText" | "watch" | "caption") => story?.text[key] || t(key);
+  const supportHref = story?.projectSlug ? miaPath("projectDetail", locale, story.projectSlug) : miaPath("projects", locale);
+  const cover = story?.videoCover || story?.image || images[1 % images.length];
+  const video = story?.video ?? null;
+
+  const playIcon = (
+    <span className="fd-play" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="currentColor">
+        <path d="M8 5.5v13l10.5-6.5z" />
+      </svg>
+    </span>
+  );
 
   return (
     <section className="fd" id="stories" aria-labelledby="fd-title">
       <div className="container">
         <div className="fd-head">
-          <h2 id="fd-title">{t("title")}</h2>
-          <p>{t("lead")}</p>
+          <h2 id="fd-title">{text("title")}</h2>
+          <p>{text("lead")}</p>
         </div>
         <div className="fd-story">
           <div className="fd-text">
-            <h3>{t("storyTitle")}</h3>
-            <b>{t("storyProject")}</b>
-            <p>{t("storyText")}</p>
-            <Link className="fd-pill" href={miaPath("projects", locale)}>
+            <h3>{text("storyTitle")}</h3>
+            <b>{text("storyProject")}</b>
+            <p>{text("storyText")}</p>
+            <Link className="fd-pill" href={supportHref}>
               {PILL_ARROW}
               {t("support")}
             </Link>
           </div>
-          <Link className="fd-video" href={stories} aria-label={t("watch")} style={{ backgroundImage: cssImage(images[1 % images.length], 1200) }}>
-            <span className="fd-play" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="currentColor">
-                <path d="M8 5.5v13l10.5-6.5z" />
-              </svg>
-            </span>
-            <span className="fd-cap" aria-hidden="true">
-              {t("caption")}
-            </span>
-          </Link>
+          {video && playing ? (
+            /* The video plays inside the box, where the cover was. */
+            <div className="fd-video fd-video--playing">
+              {video.kind === "youtube" ? (
+                <iframe
+                  src={video.embed}
+                  title={text("watch")}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              ) : (
+                <video src={video.src} controls autoPlay playsInline preload="metadata" />
+              )}
+            </div>
+          ) : video ? (
+            <button type="button" className="fd-video" onClick={() => setPlaying(true)} aria-label={text("watch")} style={{ backgroundImage: cssImage(cover, 1200) }}>
+              {playIcon}
+              <span className="fd-cap" aria-hidden="true">
+                {text("caption")}
+              </span>
+            </button>
+          ) : (
+            <Link className="fd-video" href={stories} aria-label={text("watch")} style={{ backgroundImage: cssImage(cover, 1200) }}>
+              {playIcon}
+              <span className="fd-cap" aria-hidden="true">
+                {text("caption")}
+              </span>
+            </Link>
+          )}
         </div>
       </div>
     </section>
@@ -113,7 +149,7 @@ export function TrustSection() {
 
 /* ── شركاؤنا ─────────────────────────────────────────────────────────────── */
 
-export function PartnersSection() {
+export function PartnersSection({ partners }: { partners: PartnerView[] }) {
   const locale = useLocale();
   const t = useTranslations("tvHome.partners");
   const track = useRef<HTMLDivElement>(null);
@@ -136,10 +172,16 @@ export function PartnersSection() {
           </svg>
         </button>
         <div className="pt-track" ref={track}>
-          {HOME_PARTNERS.map((key) => (
-            <Link key={key} className="pt-logo" href={miaPath("partner", locale)}>
-              <b>{t(key)}</b>
-              <span>{t(`${key}Loc`)}</span>
+          {partners.map((partner) => (
+            <Link key={partner.id} className={`pt-logo${partner.logo ? " pt-logo--img" : ""}`} href={miaPath("partner", locale)} title={partner.name}>
+              {partner.logo ? (
+                // eslint-disable-next-line @next/next/no-img-element -- partner logos are uploaded CMS images
+                <img src={partner.logo} alt={partner.name} loading="lazy" decoding="async" />
+              ) : (
+                <i className="pt-initials" aria-hidden="true">{partnerInitials(partner.name)}</i>
+              )}
+              <b>{partner.name}</b>
+              {partner.country ? <span>{partner.country}</span> : null}
             </Link>
           ))}
         </div>

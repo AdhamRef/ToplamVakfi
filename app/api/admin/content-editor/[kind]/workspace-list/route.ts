@@ -5,7 +5,8 @@ import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
 import { prisma } from "@/lib/prisma";
 import { fingerprint, documentFor } from "@/lib/content-editor/service";
 import { queueAuditLog, auditActorFromDashboardSession } from "@/lib/audit-log";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { clearPublishedCampaignCache } from "@/lib/minbar/projects";
 import { writeProjectBatch, type ProjectRankWrite } from "@/lib/campaign/reorder";
 import { parseCategoryPriorities } from "@/lib/campaign/categories";
 import {
@@ -142,6 +143,10 @@ export async function POST(req: NextRequest, ctx: Context) {
       metadata: { action: body.action, scope: categoryId || "global", ids: [...seen] },
     });
     revalidatePath("/", "layout");
+    /* The public lists (homepage, /bagislar) are also held in the project-row
+       cache and the homepage data cache; a new order or status shows at once. */
+    clearPublishedCampaignCache();
+    revalidateTag("minbar-home", { expire: 0 });
     return NextResponse.json({ ok: true });
   } catch (error) {
     const conflict = error instanceof Error && error.message === "CONFLICT" || (error as { code?: string }).code === "P2034";

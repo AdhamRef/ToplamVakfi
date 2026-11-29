@@ -4,6 +4,7 @@ import { buildPageMetadata } from "@/lib/seo";
 import { slugFor } from "@/lib/minbar/routes";
 import MinbarMessages from "@/components/minbar/MinbarMessages";
 import PartnerPage from "@/components/minbar/partner/PartnerPage";
+import { readPartnerViews } from "@/lib/minbar/site-content-read";
 
 interface Props {
   params: Promise<{ locale: string }>;
@@ -25,10 +26,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** Partnerships  `ToplamVakfi-design/Toplum Vakfı Partners.dc.html` (plus the partnership lead form). */
 export default async function Page({ params }: Props) {
   const { locale } = await params;
+  /* The partners from `/dashboard/partners` (else the translated list). */
+  const partners = await readPartnerViews(locale);
 
   return (
     <MinbarMessages locale={locale} namespaces={NAMESPACES}>
-      <PartnerPage />
+      <PartnerPage partners={partners} />
     </MinbarMessages>
   );
 }

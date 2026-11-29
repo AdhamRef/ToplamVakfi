@@ -18,12 +18,22 @@ const NAMESPACES = ["tvBlog"] as const;
 /** Category slugs / names that file a post in the newsroom (as `listNews` reads them). */
 const NEWS_KEYS = ["news", "akhbar", "الأخبار", "اخبار"];
 
+/** A malformed address (a stray "%") is an unknown article, not a crash. */
+function articleKey(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 /** Articles change when an editor publishes, not per request. */
 export const revalidate = 60;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, postId } = await params;
-  const article = await getArticle(decodeURIComponent(postId), locale);
+  const key = articleKey(postId);
+  const article = key ? await getArticle(key, locale) : null;
 
   if (!article) {
     const system = (messagesFor(locale).system ?? {}) as Record<string, string>;
@@ -69,7 +79,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  */
 export default async function Article({ params }: Props) {
   const { locale, postId } = await params;
-  const article = await getArticle(decodeURIComponent(postId), locale);
+  const key = articleKey(postId);
+  const article = key ? await getArticle(key, locale) : null;
   if (!article) notFound();
 
   const isNews = NEWS_KEYS.includes(article.category?.slug ?? "") || NEWS_KEYS.includes(article.category?.name ?? "");

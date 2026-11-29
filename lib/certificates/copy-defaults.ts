@@ -68,7 +68,7 @@ export const RECEIPT_ORG_DEFAULTS: ReceiptOrgData = {
   orgLegalName: "Toplumsal Dayanışma Vakfı (Toplum Vakfı)",
   taxNo: "8900363807",
   orgAddress: "Mimar Sinan Cd. No:38, Bağlar, 34209 Bağcılar / İstanbul",
-  orgContact: "info@toplumsalvakfi.org",
+  orgContact: "e.marketing@toplumsalvakfi.org",
 };
 
 /** The shape stored in `GlobalSettings.certificateCopy`. */

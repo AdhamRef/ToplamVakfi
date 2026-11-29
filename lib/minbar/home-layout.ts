@@ -79,7 +79,7 @@ export const HOME_SECTIONS: Record<HomeSectionId, HomeSectionMeta> = {
     lists: ["projects"],
     editHref: "/dashboard/campaigns",
   },
-  stories: { label: "من الميدان", description: "قصة من الواقع وصور الميدان ورابط صفحة القصص.", kind: "static", lists: [] },
+  stories: { label: "من الميدان", description: "قصة من الواقع وصور الميدان ورابط صفحة القصص.", kind: "static", lists: [], editHref: "/dashboard/home-content" },
   blog: {
     label: "المدونة",
     description: "أحدث مقالات المدونة ورابط صفحتها.",
@@ -88,7 +88,7 @@ export const HOME_SECTIONS: Record<HomeSectionId, HomeSectionMeta> = {
     editHref: "/dashboard/blog",
   },
   trust: { label: "لماذا تثق بنا", description: "بطاقات الثقة الأربع واعتماد الوقف الرسمي.", kind: "static", lists: [] },
-  partners: { label: "شركاؤنا في صناعة الأثر", description: "شريط الشركاء.", kind: "static", lists: [] },
+  partners: { label: "شركاؤنا في صناعة الأثر", description: "شريط الشركاء.", kind: "static", lists: [], editHref: "/dashboard/partners" },
   faq: { label: "الأسئلة الشائعة", description: "ثلاثة أسئلة ورابط صفحة الأسئلة الشائعة.", kind: "static", lists: [] },
   cta: { label: "دعوة التبرع الختامية", description: "«تبرع اليوم لمشروع قائم» وروابط التطوع والشراكة.", kind: "static", lists: [] },
 };

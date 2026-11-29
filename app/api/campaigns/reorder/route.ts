@@ -6,6 +6,8 @@ import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
 import { queueAuditLog, auditActorFromDashboardSession } from "@/lib/audit-log";
 import { writeErrorMessage } from "@/lib/dashboard/write-error-message";
 import { NOT_SOFT_DELETED } from "@/lib/campaign/soft-delete-filter";
+import { revalidateTag } from "next/cache";
+import { clearPublishedCampaignCache } from "@/lib/minbar/projects";
 
 /** Guards against a malformed or unbounded payload reaching the transaction. */
 const MAX_REORDER_ITEMS = 500;
@@ -58,6 +60,9 @@ export async function POST(req: NextRequest) {
         })
       ),
     ]);
+
+    clearPublishedCampaignCache();
+    revalidateTag("minbar-home", { expire: 0 });
 
     const actor = auditActorFromDashboardSession(session!);
     queueAuditLog({

@@ -3,7 +3,9 @@ import { unstable_cache } from "next/cache";
 import { preload } from "react-dom";
 import { LOCALE_SEO, buildPageMetadata, SITE_URL } from "@/lib/seo";
 import type { Locale } from "@/lib/seo";
-import { listProjects, type MinbarProject } from "@/lib/minbar/projects";
+import { getProject, listProjects, type MinbarProject } from "@/lib/minbar/projects";
+import { readHomeContent, readPartnerViews } from "@/lib/minbar/site-content-read";
+import { storyView } from "@/lib/minbar/site-content";
 import { readQuickDonation } from "@/lib/minbar/quick-donation-read";
 import { quickAllowedProjects, type QuickProject } from "@/lib/minbar/quick-donation";
 import { getCategoryPageByTemplate } from "@/lib/minbar/category-page";
@@ -46,15 +48,23 @@ async function readZakatTarget(locale: string): Promise<HomeZakatTarget> {
  */
 const cachedHomeData = unstable_cache(
   async (locale: string) => {
-    const [layout, quick] = await Promise.all([readHomeLayout(), readQuickDonation()]);
+    const [layout, quick, homeContent] = await Promise.all([readHomeLayout(), readQuickDonation(), readHomeContent()]);
     const quickNeedsProjects = quick.enabled && quick.projectsMode !== "none";
     const projectsRead = usedLists(layout).has("projects") || quickNeedsProjects ? listProjects(locale) : Promise.resolve([] as MinbarProject[]);
     const ways = visibleSections(layout).includes("ways");
-    const [lists, zakat, allProjects] = await Promise.all([
+    const shown = visibleSections(layout);
+    const [lists, zakat, allProjects, storyProject, partners] = await Promise.all([
       resolveHomeLists(locale, layout, projectsRead),
       ways ? readZakatTarget(locale) : Promise.resolve(null),
       projectsRead,
+      shown.includes("stories") && homeContent.story.campaignId
+        ? getProject(homeContent.story.campaignId, locale).catch(() => null)
+        : Promise.resolve(null),
+      shown.includes("partners") ? readPartnerViews(locale) : Promise.resolve([]),
     ]);
+    /* The dashboard-edited parts (`/dashboard/home-content`, `/dashboard/partners`). */
+    const story = storyView(homeContent.story, locale, storyProject?.slug ?? null);
+    const heroImages = homeContent.heroImages;
     /* Only what the select shows reaches the page: a whole project per option
        cost ~90 KB of inline payload. */
     const quickProjects: QuickProject[] = quickAllowedProjects(quick, allProjects).map((p) => ({
@@ -64,7 +74,7 @@ const cachedHomeData = unstable_cache(
       image: p.image,
       regionLabel: p.regionLabel,
     }));
-    return { quick, quickProjects, layout, lists, zakat };
+    return { quick, quickProjects, layout, lists, zakat, story, heroImages, partners };
   },
   ["tv-home-data"],
   { revalidate: 60, tags: ["minbar-home"] }
@@ -97,11 +107,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  */
 export default async function Home({ params }: Props) {
   const { locale } = await params;
-  const { quick, quickProjects, layout, lists, zakat } = await cachedHomeData(locale);
+  const { quick, quickProjects, layout, lists, zakat, story, heroImages, partners } = await cachedHomeData(locale);
   /* The hero's first photograph is the Largest Contentful Paint. The sizes
      mirror `.th-slide--hero` in home.css: the 800px copy up to 760px wide
      (a 3× phone included), the full one above. */
-  preload("/toplum/hero-bg.webp", { as: "image", fetchPriority: "high", imageSrcSet: "/toplum/hero-bg-800.webp 800w, /toplum/hero-bg.webp 1600w", imageSizes: "(max-width: 760px) 260px, 100vw" });
+  if (heroImages.length) preload(heroImages[0], { as: "image", fetchPriority: "high" });
+  else preload("/toplum/hero-bg.webp", { as: "image", fetchPriority: "high", imageSrcSet: "/toplum/hero-bg-800.webp 800w, /toplum/hero-bg.webp 1600w", imageSizes: "(max-width: 760px) 260px, 100vw" });
 
   const organisationSchema = {
     "@context": "https://schema.org",
@@ -126,6 +137,9 @@ export default async function Home({ params }: Props) {
           lists={lists}
           quick={{ config: quick, projects: quickProjects }}
           zakat={zakat}
+          story={story}
+          heroImages={heroImages}
+          partners={partners}
         />
       </MinbarMessages>
     </>

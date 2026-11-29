@@ -74,6 +74,8 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
     get group() { return dt("الصفحة الرئيسية"); },
     items: [
       { key: "siteContent", get title() { return dt("ترتيب الصفحة الرئيسية"); }, href: "/dashboard/homepage-layout", icon: "layoutTemplate", keywords: ["homepage", "home", "layout", "order", "sections", "arrange", "الرئيسية", "ترتيب", "أقسام", "فعاليات", "تزكيات", "أولوية", "priority"] },
+      { key: "siteContent", get title() { return dt("محتوى الصفحة الرئيسية"); }, href: "/dashboard/home-content", icon: "video", keywords: ["slider", "hero", "images", "story", "stories", "video", "youtube", "سلايدر", "صور", "قصص", "قصة", "فيديو", "يوتيوب", "أناس حقيقيون"] },
+      { key: "siteContent", get title() { return dt("الشركاء"); }, href: "/dashboard/partners", icon: "users", keywords: ["partners", "logos", "partnership", "شركاء", "شعار", "شراكات", "تعاون"] },
       { key: "slides", get title() { return dt("الشرائح"); }, href: "/dashboard/slides", icon: "images", keywords: ["slides", "slider", "hero"] },
       { key: "siteContent", get title() { return dt("البانرات"); }, href: "/dashboard/urgent-banners", icon: "alertTriangle", keywords: ["urgent", "banner", "banners", "emergency", "طوارئ", "بانر", "بانرات", "عاجل", "شد الرحال", "placement"] },
       { key: "ticker", get title() { return dt("شريط التبرعات"); }, href: "/dashboard/ticker", icon: "ticket", keywords: ["ticker", "marquee"] },

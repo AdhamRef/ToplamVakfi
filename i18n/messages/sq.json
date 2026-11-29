@@ -1623,7 +1623,7 @@
     "a11yMeasuresH": "Masat e Zbatuara",
     "a11yMeasuresP": "Kontrast i qartë ngjyrash, mbështetje e plotë për shfletim nga e djathta në të majtë (RTL) dhe madhësi shkronjash të lexueshme në të gjitha pajisjet.",
     "a11yFeedbackH": "Komentet Tuaja",
-    "a11yFeedbackP": "Nëse hasni ndonjë vështirësi në përdorimin e faqes, na kontaktoni në info@ToplamVakfi.org dhe do të punojmë për ta zgjidhur."
+    "a11yFeedbackP": "Nëse hasni ndonjë vështirësi në përdorimin e faqes, na kontaktoni në e.marketing@toplumsalvakfi.org dhe do të punojmë për ta zgjidhur."
   },
   "navigation": {
     "dashboard": "Paneli i administrimit",
@@ -2126,7 +2126,7 @@
     "techErrorTitle": "Ndodhi Një Gabim Teknik",
     "techErrorLead": "Po punojmë për zgjidhjen. Provoni të rifreskoni pas pak ose kthehuni në faqen kryesore.",
     "maintenanceTitle": "Faqja Është Aktualisht në Mirëmbajtje",
-    "maintenanceLead": "Po përmirësojmë faqen dhe kthehemi së shpejti. Për urgjenca: info@ToplamVakfi.org",
+    "maintenanceLead": "Po përmirësojmë faqen dhe kthehemi së shpejti. Për urgjenca: e.marketing@toplumsalvakfi.org",
     "noResultsTitle": "Nuk ka Rezultate Përputhëse",
     "resetFilters": "Rivendos Filtrat",
     "slipNote": "Sapo të ngarkoni faturën dhe ekipi ta shqyrtojë, kërkesa bëhet dhurim i përfunduar dhe fatura lëshohet.",
@@ -3712,7 +3712,7 @@
       "goals": "Qëllimet tona",
       "presidentLetter": "Letra e presidentit",
       "board": "Bordi i besimit",
-      "programs": "Programet tona",
+      "programs": "Projektet tona",
       "values": "Rruga e Mbjelljes së Vlerave",
       "human": "Rruga e Ndërtimit të Njeriut",
       "youth": "Rruga e Krijimit të së Ardhmes së të Rinjve",
@@ -3726,7 +3726,8 @@
       "contact": "Na kontaktoni",
       "projects": "Projektet tona",
       "allNews": "Lajme",
-      "ourStories": "Historitë tona"
+      "ourStories": "Historitë tona",
+      "allProjects": "Të gjitha projektet"
     },
     "langSuggest": {
       "text": "Kjo faqe është e disponueshme në {language}.",
@@ -3746,7 +3747,7 @@
     "bnav": {
       "label": "Navigimi i poshtëm",
       "home": "Kreu",
-      "programs": "Programe",
+      "programs": "Projekte",
       "donate": "Dhuro tani",
       "stories": "Histori",
       "more": "Më shumë"
@@ -3779,7 +3780,7 @@
       "contactTitle": "Na kontaktoni",
       "quickLinks": "Lidhje të shpejta",
       "about": "Rreth nesh",
-      "programs": "Programet tona",
+      "programs": "Projektet tona",
       "impact": "Ndikimi ynë",
       "transparency": "Transparenca",
       "news": "Lajme",

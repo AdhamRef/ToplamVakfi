@@ -5,6 +5,8 @@ import { slugFor } from "@/lib/minbar/routes";
 import { listProjects } from "@/lib/minbar/projects";
 import MinbarMessages from "@/components/minbar/MinbarMessages";
 import StoriesPage from "@/components/minbar/foundation/StoriesPage";
+import { readHomeContentCached } from "@/lib/minbar/site-content-read";
+import { youtubeEmbedUrl } from "@/lib/minbar/site-content";
 
 interface Props {
   params: Promise<{ locale: string }>;
@@ -48,11 +50,13 @@ async function findStoryProject(locale: string): Promise<{ slug: string; image: 
 /** Stories  `ToplamVakfi-design/Toplum Vakfı Stories.dc.html`. */
 export default async function Stories({ params }: Props) {
   const { locale } = await params;
-  const project = await findStoryProject(locale);
+  const [project, content] = await Promise.all([findStoryProject(locale), readHomeContentCached()]);
+  /* The video box's film and cover, from `/dashboard/home-content`. */
+  const video = { embed: youtubeEmbedUrl(content.storiesVideo.url), cover: content.storiesVideo.cover };
 
   return (
     <MinbarMessages locale={locale} namespaces={NAMESPACES}>
-      <StoriesPage project={project} />
+      <StoriesPage project={project} video={video} />
     </MinbarMessages>
   );
 }

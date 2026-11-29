@@ -34,7 +34,7 @@ export default function ArticleDetail({ article, related, isNews }: ArticleDetai
   const locale = useLocale();
   const t = useTranslations("tvBlog");
 
-  const blocks = useMemo(() => contentToBlocks(article.content), [article.content]);
+  const blocks = useMemo(() => contentToBlocks(article.content, { media: true }), [article.content]);
   const body = blocks.length ? blocks : article.excerpt ? [{ kind: "p" as const, text: article.excerpt }] : [];
   const date = new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", day: "numeric" }).format(new Date(article.createdAt));
   const listHref = isNews ? miaPath("news", locale) : miaPath("blog", locale);
@@ -68,9 +68,21 @@ export default function ArticleDetail({ article, related, isNews }: ArticleDetai
         </section>
 
         <div className="ed-wrap">
-          <div className="ed-prose art-in art-in-3">
+          {/* With no translation of the body, the Arabic original is shown
+              under the translated title: it keeps its own direction. */}
+          <div className="ed-prose art-in art-in-3" {...(article.isLocalized ? {} : { dir: "rtl", lang: "ar" })}>
             {body.map((block, index) => {
               if (block.kind === "h2") return <h2 key={index}>{block.text}</h2>;
+              if (block.kind === "img") {
+                return (
+                  <figure key={index} className="ed-figure">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- article pictures are arbitrary CMS URLs */}
+                    <img src={block.src} alt={block.text} loading="lazy" decoding="async" />
+                    {block.text ? <figcaption>{block.text}</figcaption> : null}
+                  </figure>
+                );
+              }
+              if (block.kind === "quote") return <blockquote key={index} className="ed-quote">{block.text}</blockquote>;
               if (block.kind === "li") {
                 return (
                   <p key={index} className="ed-li">

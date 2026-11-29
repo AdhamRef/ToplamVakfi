@@ -6,8 +6,15 @@ import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
 
 export const dynamic = "force-dynamic";
 
-/** Cloudinary folder for campaign-update videos. */
-const FOLDER = "campaign-updates";
+/**
+ * What the video is for, chosen by the caller: each purpose has its own
+ * Cloudinary folder and the dashboard permission that may write there.
+ * No body (the campaign-update form) keeps the original behaviour.
+ */
+const PURPOSES = {
+  "campaign-update": { folder: "campaign-updates", permission: "campaigns" },
+  "site-content": { folder: "site-content", permission: "siteContent" },
+} as const;
 
 /**
  * POST /api/upload/video-signature
@@ -21,9 +28,13 @@ const FOLDER = "campaign-updates";
  * write anywhere else, and it expires with Cloudinary's one-hour window.
  * Dashboard users with the campaigns permission only.
  */
-export async function POST() {
+export async function POST(req: Request) {
+  const body = (await req.json().catch(() => null)) as { purpose?: unknown } | null;
+  const purpose = body?.purpose === "site-content" ? PURPOSES["site-content"] : PURPOSES["campaign-update"];
+  const FOLDER = purpose.folder;
+
   const session = await getServerSession(authOptions);
-  const denied = requireAdminOrDashboardPermission(session, "campaigns");
+  const denied = requireAdminOrDashboardPermission(session, purpose.permission);
   if (denied) return denied;
 
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;

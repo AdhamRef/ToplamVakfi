@@ -207,7 +207,7 @@ export default function QuickDonateBar({ config, projects }: { config: QuickDona
      (ToplamVakfi-design/CLAUDE.md), so it keys off `data-on`, not the light
      `data-chip` treatment the rest of the site uses. */
   return (
-    <section id="quick" className="tv-ring" aria-labelledby="quick-title" data-freqs={config.frequencies.length}>
+    <section id="quick" className="tv-ring" aria-labelledby="quick-title" data-freqs={config.frequencies.length} data-wa-avoid="">
       <span aria-hidden="true" className="tv-ring-orbit tv-ring-orbit--1"><i /><i /></span>
       <span aria-hidden="true" className="tv-ring-orbit tv-ring-orbit--2"><i /><i /><i /></span>
       <svg className="tv-ring-arc" viewBox="0 0 340 340" aria-hidden="true">

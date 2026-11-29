@@ -200,7 +200,7 @@ export default function DonationPanel({
   };
 
   return (
-    <div id="pd-aside" className="pd-donate">
+    <div id="pd-aside" className="pd-donate" data-wa-avoid="">
       {/* ── Summary: ring, raised, goal, donations ─────────────────────── */}
       <div className="pd-sum">
         {hasFinancials ? (

@@ -206,14 +206,17 @@ async function readPublishedCampaignRows(
   locale: string,
   options: { categoryId?: string; limit?: number } = {},
 ): Promise<CampaignRow[]> {
-  return (await prisma.campaign.findMany({
+  const rows = (await prisma.campaign.findMany({
     where: { AND: [{ isActive: true }, NOT_SOFT_DELETED, ...(options.categoryId ? [{ categoryIds: { has: options.categoryId } }] : [])] },
     select: selectFor(locale),
-    // MongoDB sorts nulls first on ascending, so an explicit newest-first
-    // secondary key keeps unprioritised campaigns in a stable, sensible order.
     orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
-    ...(options.limit ? { take: options.limit } : {}),
   })) as unknown as CampaignRow[];
+  /* MongoDB sorts a missing or null priority FIRST on ascending, which put
+     every unordered campaign ahead of the ones the dashboard ordered. The
+     ordered ones come first (priority ascending), then the rest newest first;
+     the query already returns each group in that order. */
+  const ordered = [...rows.filter((r) => r.priority != null), ...rows.filter((r) => r.priority == null)];
+  return options.limit ? ordered.slice(0, options.limit) : ordered;
 }
 
 /**

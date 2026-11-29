@@ -2669,7 +2669,7 @@
     "a11yMeasuresH": "Alınan Önlemler",
     "a11yMeasuresP": "Net renk kontrastı, sağdan sola (RTL) gezinme için tam destek ve tüm cihazlarda okunabilir yazı boyutları.",
     "a11yFeedbackH": "Geri Bildiriminiz",
-    "a11yFeedbackP": "Siteyi kullanırken herhangi bir zorlukla karşılaşırsanız info@ToplamVakfi.org adresinden bize ulaşın; çözmek için çalışacağız."
+    "a11yFeedbackP": "Siteyi kullanırken herhangi bir zorlukla karşılaşırsanız e.marketing@toplumsalvakfi.org adresinden bize ulaşın; çözmek için çalışacağız."
   },
   "navigation": {
     "dashboard": "Yönetim paneli",
@@ -3172,7 +3172,7 @@
     "techErrorTitle": "Teknik Bir Hata Oluştu",
     "techErrorLead": "Sorunu gidermek için çalışıyoruz. Biraz sonra sayfayı yenilemeyi deneyin veya ana sayfaya dönün.",
     "maintenanceTitle": "Site şu Anda Bakımda",
-    "maintenanceLead": "Siteyi iyileştiriyoruz ve kısa süre içinde döneceğiz. Acil iletişim: info@ToplamVakfi.org",
+    "maintenanceLead": "Siteyi iyileştiriyoruz ve kısa süre içinde döneceğiz. Acil iletişim: e.marketing@toplumsalvakfi.org",
     "noResultsTitle": "Eşleşen Sonuç Yok",
     "resetFilters": "Filtreleri Sıfırla",
     "slipNote": "Makbuzu yükleyip ekibimiz incelediğinde talep tamamlanmış bağışa döner ve makbuz size ulaşır.",
@@ -4757,7 +4757,7 @@
       "goals": "Hedeflerimiz",
       "presidentLetter": "Başkanın mesajı",
       "board": "Mütevelli heyeti",
-      "programs": "Programlarımız",
+      "programs": "Projelerimiz",
       "values": "Değerleri Aşılama Yolu",
       "human": "İnsan İnşası Yolu",
       "youth": "Gençliğin Geleceğini Yaratma Yolu",
@@ -4771,7 +4771,8 @@
       "contact": "İletişim",
       "projects": "Projelerimiz",
       "allNews": "Haberler",
-      "ourStories": "Hikâyelerimiz"
+      "ourStories": "Hikâyelerimiz",
+      "allProjects": "Tüm projeler"
     },
     "langSuggest": {
       "text": "Bu site {language} dilinde de mevcut.",
@@ -4791,7 +4792,7 @@
     "bnav": {
       "label": "Alt gezinme",
       "home": "Ana sayfa",
-      "programs": "Programlar",
+      "programs": "Projeler",
       "donate": "Bağış yap",
       "stories": "Hikâyeler",
       "more": "Daha fazla"
@@ -4824,7 +4825,7 @@
       "contactTitle": "İletişim",
       "quickLinks": "Hızlı bağlantılar",
       "about": "Hakkımızda",
-      "programs": "Programlarımız",
+      "programs": "Projelerimiz",
       "impact": "Etkimiz",
       "transparency": "Şeffaflık",
       "news": "Haberler",

@@ -2669,7 +2669,7 @@
     "a11yMeasuresH": "Measures in Place",
     "a11yMeasuresP": "Clear color contrast, full right-to-left (RTL) browsing support, and readable font sizes on all devices.",
     "a11yFeedbackH": "Your Feedback",
-    "a11yFeedbackP": "If you experience any difficulty using the website, contact us at info@ToplamVakfi.org and we will work to resolve it."
+    "a11yFeedbackP": "If you experience any difficulty using the website, contact us at e.marketing@toplumsalvakfi.org and we will work to resolve it."
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -3172,7 +3172,7 @@
     "techErrorTitle": "A Technical Error Occurred",
     "techErrorLead": "We are working on a fix. Try refreshing shortly, or return to the home page.",
     "maintenanceTitle": "The site is currently under maintenance",
-    "maintenanceLead": "We are improving the site and will be back shortly. For urgent matters: info@ToplamVakfi.org",
+    "maintenanceLead": "We are improving the site and will be back shortly. For urgent matters: e.marketing@toplumsalvakfi.org",
     "noResultsTitle": "No Matching Results",
     "resetFilters": "Reset the Filters",
     "slipNote": "Once you upload the slip and our team reviews it, the request becomes a completed donation and your receipt is issued.",
@@ -4754,7 +4754,7 @@
       "goals": "Our goals",
       "presidentLetter": "President's letter",
       "board": "Board of trustees",
-      "programs": "Our programmes",
+      "programs": "Our projects",
       "values": "Path of Instilling Values",
       "human": "Path of Building the Human",
       "youth": "Path of Creating the Future of Youth",
@@ -4768,7 +4768,8 @@
       "contact": "Contact us",
       "projects": "Our projects",
       "allNews": "News",
-      "ourStories": "Our stories"
+      "ourStories": "Our stories",
+      "allProjects": "All projects"
     },
     "langSuggest": {
       "text": "This site is available in {language}.",
@@ -4788,7 +4789,7 @@
     "bnav": {
       "label": "Bottom navigation",
       "home": "Home",
-      "programs": "Programmes",
+      "programs": "Projects",
       "donate": "Donate now",
       "stories": "Stories",
       "more": "More"
@@ -4821,7 +4822,7 @@
       "contactTitle": "Contact us",
       "quickLinks": "Quick links",
       "about": "About us",
-      "programs": "Our programmes",
+      "programs": "Our projects",
       "impact": "Our impact",
       "transparency": "Transparency",
       "news": "News",

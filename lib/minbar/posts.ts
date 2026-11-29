@@ -175,7 +175,8 @@ export async function listArticles({
 export async function getArticle(slugOrId: string, locale: string): Promise<MinbarArticleDetail | null> {
   try {
     const row = await prisma.post.findFirst({
-      where: { published: true, ...whereByIdOrAnyLocaleSlug(slugOrId) },
+      /* Slugs an editor has since renamed keep opening the article. */
+      where: { published: true, ...whereByIdOrAnyLocaleSlug(slugOrId, "translations", true) },
       select: {
         id: true,
         slug: true,
@@ -282,8 +283,11 @@ export async function getArticle(slugOrId: string, locale: string): Promise<Minb
       })),
     };
   } catch (err) {
+    /* A database failure is not "no such article": answering null made the
+       page a cached 404. Throwing shows the error page, and the next request
+       tries again. */
     console.error("getArticle failed:", err);
-    return null;
+    throw err;
   }
 }
 

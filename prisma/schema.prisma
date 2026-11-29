@@ -1685,6 +1685,13 @@ model GlobalSettings {
   /// items show and how they rank. Shape and defaults in `lib/minbar/home-layout.ts`;
   /// null means "the homepage as designed".
   homeLayout           Json?
+  /// Dashboard-edited homepage content: the slider pictures, the featured
+  /// «قصص من الواقع» story and its video, and the stories page's video box.
+  /// Shape and defaults in `lib/minbar/site-content.ts`; null means "as designed".
+  homeContent          Json?
+  /// The partners on the partnerships page and the homepage strip, with logos.
+  /// Shape in `lib/minbar/site-content.ts`; null means "the translated list".
+  partners             Json?
   /// Dashboard overrides for the certificate / receipt wording, per template and
   /// per locale: `{ thanks: { ar: { title, body, … } }, waqf: {…}, receipt: {…} }`.
   /// Shape and defaults in `lib/certificates/copy.ts`; null means "the i18n text".

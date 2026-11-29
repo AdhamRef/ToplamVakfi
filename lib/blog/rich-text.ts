@@ -3,12 +3,36 @@ export type ArticleBlock = {
   text: string;
 };
 
+/**
+ * What the blog renders: the text blocks plus the article's own pictures and
+ * quotations. Only `contentToBlocks(…, { media: true })` returns the two extra
+ * kinds; every other caller keeps getting text blocks only.
+ */
+export type RichArticleBlock =
+  | ArticleBlock
+  | { kind: "quote"; text: string }
+  | { kind: "img"; text: string; src: string };
+
+type BlockOptions = { media?: boolean };
+
 type TiptapNode = {
   type?: string;
   text?: string;
-  attrs?: { level?: number };
+  attrs?: { level?: number; src?: string; alt?: string };
   content?: TiptapNode[];
 };
+
+/** A picture source safe to put in <img src>: http(s) or site-relative only. */
+function safeImageSrc(raw: string | undefined | null): string | null {
+  const src = decodeEntities(String(raw ?? "").trim());
+  if (/^https?:\/\//i.test(src) || (src.startsWith("/") && !src.startsWith("//"))) return src;
+  return null;
+}
+
+function imgAttr(tag: string, name: string): string | null {
+  const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i"));
+  return m ? (m[2] ?? m[3] ?? "") : null;
+}
 
 function decodeEntities(value: string): string {
   return value
@@ -41,18 +65,34 @@ function cleanInline(value: string): string {
     .trim();
 }
 
-function htmlToBlocks(content: string): ArticleBlock[] {
-  const blocks: ArticleBlock[] = [];
-  const pattern = /<(h[1-3]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+function htmlToBlocks(content: string, options: BlockOptions = {}): RichArticleBlock[] {
+  const blocks: RichArticleBlock[] = [];
+  const pattern = options.media
+    ? /<(h[1-3]|p|li|blockquote)\b[^>]*>([\s\S]*?)<\/\1>|(<img\b[^>]*>)/gi
+    : /<(h[1-3]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+
+  const pushImages = (html: string) => {
+    for (const img of html.match(/<img\b[^>]*>/gi) ?? []) {
+      const src = safeImageSrc(imgAttr(img, "src"));
+      if (src) blocks.push({ kind: "img", src, text: cleanInline(imgAttr(img, "alt") ?? "") });
+    }
+  };
 
   for (const match of content.matchAll(pattern)) {
+    if (match[3]) {
+      pushImages(match[3]);
+      continue;
+    }
     const tag = match[1].toLowerCase();
+    /* A picture inside a paragraph (the editor wraps them) is kept. */
+    if (options.media) pushImages(match[2]);
     const text = cleanInline(match[2]);
     if (!text) continue;
-    blocks.push({
-      kind: tag.startsWith("h") ? "h2" : tag === "li" ? "li" : "p",
-      text,
-    });
+    blocks.push(
+      tag === "blockquote"
+        ? { kind: "quote", text }
+        : { kind: tag.startsWith("h") ? "h2" : tag === "li" ? "li" : "p", text },
+    );
   }
 
   if (!blocks.length) {
@@ -68,9 +108,19 @@ function nodeText(node: TiptapNode): string {
   return (node.content ?? []).map(nodeText).join("");
 }
 
-function tiptapToBlocks(doc: TiptapNode): ArticleBlock[] {
-  const blocks: ArticleBlock[] = [];
+function tiptapToBlocks(doc: TiptapNode, options: BlockOptions = {}): RichArticleBlock[] {
+  const blocks: RichArticleBlock[] = [];
   const visit = (node: TiptapNode, inheritedList = false) => {
+    if (options.media && node.type === "image") {
+      const src = safeImageSrc(node.attrs?.src);
+      if (src) blocks.push({ kind: "img", src, text: cleanInline(node.attrs?.alt ?? "") });
+      return;
+    }
+    if (options.media && node.type === "blockquote") {
+      const text = cleanInline((node.content ?? []).map(nodeText).join("\n"));
+      if (text) blocks.push({ kind: "quote", text });
+      return;
+    }
     if (node.type === "heading") {
       const text = cleanInline(nodeText(node));
       if (text) blocks.push({ kind: "h2", text });
@@ -132,20 +182,22 @@ function markdownToBlocks(content: string): ArticleBlock[] {
   return blocks;
 }
 
-export function contentToBlocks(content?: string | null): ArticleBlock[] {
+export function contentToBlocks(content?: string | null): ArticleBlock[];
+export function contentToBlocks(content: string | null | undefined, options: { media: true }): RichArticleBlock[];
+export function contentToBlocks(content?: string | null, options: BlockOptions = {}): RichArticleBlock[] {
   const value = content?.trim();
   if (!value) return [];
 
   if (value.startsWith("{")) {
     try {
       const parsed = JSON.parse(value) as TiptapNode;
-      if (parsed?.type === "doc") return tiptapToBlocks(parsed);
+      if (parsed?.type === "doc") return tiptapToBlocks(parsed, options);
     } catch {
       // Fall through.
     }
   }
 
-  if (/<(?:h[1-3]|p|ul|ol|li)\b/i.test(value)) return htmlToBlocks(value);
+  if (/<(?:h[1-3]|p|ul|ol|li|blockquote|img)\b/i.test(value)) return htmlToBlocks(value, options);
   return markdownToBlocks(value);
 }
 

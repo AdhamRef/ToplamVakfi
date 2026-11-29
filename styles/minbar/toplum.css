@@ -560,6 +560,8 @@
 /* WhatsApp — the inline-end edge, above the bottom bar and the quick donation bar */
 .mia-scope .tv-wa { position: fixed; z-index: 1250; inset-inline-end: 22px; bottom: calc(22px + var(--bnav-h, 0px)); display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; padding: 0; line-height: 0; border-radius: 50%; background: #25d366; color: #fff; box-shadow: 0 8px 20px rgba(37,211,102,.4), 0 0 0 4px rgba(255,255,255,.9); }
 .mia-scope .tv-wa:hover { color: #fff; filter: brightness(.95); }
+.mia-scope .tv-wa { transition: opacity .2s ease, transform .2s ease; }
+.mia-scope .tv-wa.is-tucked { opacity: 0; transform: scale(.6); pointer-events: none; }
 .mia-scope .tv-wa svg { width: 28px; height: 28px; display: block; flex-shrink: 0; }
 :root[data-qd="on"] .mia-scope .tv-wa { bottom: calc(22px + var(--bnav-h, 0px) + var(--qd-h, 0px)); }
 
@@ -583,7 +585,12 @@
   .mia-scope .tv-foot-social { gap: 10px; margin-top: 6px; }
   .mia-scope .tv-foot-legal { flex-direction: column; align-items: stretch; gap: 4px; padding: 12px 0 calc(16px + var(--bnav-h, 0px)); }
   .mia-scope .tv-foot-legal nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-  .mia-scope .tv-wa { width: 50px; height: 50px; inset-inline-end: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+  /* Tucked into the corner just above the bottom bar, smaller, so it covers
+     as little of the page as possible; the footer's last row keeps clear of it. */
+  .mia-scope .tv-wa { width: 46px; height: 46px; inset-inline-end: 12px; bottom: calc(10px + var(--bnav-h, 0px)); box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+  :root[data-qd="on"] .mia-scope .tv-wa { bottom: calc(10px + var(--bnav-h, 0px) + var(--qd-h, 0px)); }
+  .mia-scope .tv-wa svg { width: 25px; height: 25px; }
+  .mia-scope .tv-foot-legal { padding-inline-end: 58px; }
 }
 
 @media print {

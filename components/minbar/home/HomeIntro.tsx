@@ -121,7 +121,9 @@ export function ProgramsRow({ images }: { images: string[] }) {
         </div>
         {HOME_PROGRAMS.map((card, i) => {
           const href = miaPath(card.route, locale) + (card.hash ? `#${card.hash}` : "");
-          const tag = card.tag === "campaign" ? t("campaignTag") : t("track", { n: String(card.tag).padStart(2, "0") });
+          /* The numbered tracks show their title straight away; only the
+             campaign card keeps its eyebrow. */
+          const tag = card.tag === "campaign" ? t("campaignTag") : null;
           return (
             <Link key={card.title} className="program" href={href}>
               <div className="program-image" style={{ backgroundImage: cssImage(images[i % images.length], 500) }} />
@@ -129,7 +131,7 @@ export function ProgramsRow({ images }: { images: string[] }) {
                 <Icon name={card.icon} />
               </span>
               <div className="program-body">
-                <em className="program-tag">{tag}</em>
+                {tag ? <em className="program-tag">{tag}</em> : null}
                 <b>{t(card.title)}</b>
                 <span>{t(card.text)}</span>
                 <i aria-hidden="true">

@@ -6,11 +6,13 @@ import { useLocale, useTranslations } from "next-intl";
 import { track } from "@vercel/analytics";
 import { miaPath } from "@/lib/minbar/routes";
 import InnerBanner from "@/components/minbar/about/InnerBanner";
+import { partnerInitials, type PartnerView } from "@/lib/minbar/site-content";
 
 /**
  * Partnerships  `ToplamVakfi-design/Toplum Vakfı Partners.dc.html`: photo
- * banner (no breadcrumb), the foundation's partners as white rows (name, the
- * nature of the cooperation, country), and the closing "partnership news"
+ * banner (no breadcrumb), the foundation's partners as a grid of logo cards
+ * (logo, name, the nature of the cooperation, country; a monogram until a logo
+ * is uploaded in `/dashboard/partners`), and the closing "partnership news"
  * button.
  *
  * The design has no form; the site's partnership lead form is kept between
@@ -19,11 +21,9 @@ import InnerBanner from "@/components/minbar/about/InnerBanner";
  * `.fd-form` in `styles/minbar/pages/about.css`.
  */
 
-const PARTNERS = ["p1", "p2", "p3", "p4", "p5", "p6", "p7"] as const;
-
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-export default function PartnerPage() {
+export default function PartnerPage({ partners }: { partners: PartnerView[] }) {
   const locale = useLocale();
   const t = useTranslations("partner");
 
@@ -93,16 +93,35 @@ export default function PartnerPage() {
     <div className="fd-page fd-p-partner">
       <InnerBanner title={t("heroTitle")} lead={t("metaDescription")} />
 
-      <ul className="fd-partners" aria-label={t("listLabel")}>
-        {PARTNERS.map((key) => (
-          <li key={key} className="fd-partner-row">
-            <div>
-              <h3>{t(`${key}.name`)}</h3>
-              <span>{t(`${key}.text`)}</span>
-            </div>
-            <span className="fd-partner-loc">{t(`${key}.country`)}</span>
-          </li>
-        ))}
+      <ul className="fd-partners fd-partner-grid" aria-label={t("listLabel")}>
+        {partners.map((partner) => {
+          const body = (
+            <>
+              <span className="fd-partner-logo">
+                {partner.logo ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- partner logos are uploaded CMS images
+                  <img src={partner.logo} alt={partner.name} loading="lazy" decoding="async" />
+                ) : (
+                  <i aria-hidden="true">{partnerInitials(partner.name)}</i>
+                )}
+              </span>
+              <h3>{partner.name}</h3>
+              {partner.text ? <span className="fd-partner-text">{partner.text}</span> : null}
+              {partner.country ? <span className="fd-partner-loc">{partner.country}</span> : null}
+            </>
+          );
+          return (
+            <li key={partner.id} className="fd-partner-card">
+              {partner.url ? (
+                <a href={partner.url} target="_blank" rel="noopener noreferrer">
+                  {body}
+                </a>
+              ) : (
+                body
+              )}
+            </li>
+          );
+        })}
       </ul>
 
       <div className="fd-partner-form">

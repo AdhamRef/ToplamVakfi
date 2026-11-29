@@ -43,7 +43,7 @@ import {
  * same page.
  */
 
-type NavKey = "about" | "programs" | "impact" | "stories" | "blog" | "partners" | "contact";
+type NavKey = "about" | "programs" | "impact" | "blog" | "partners" | "contact";
 
 interface SubLink {
   route: MinbarRoute;
@@ -97,9 +97,9 @@ const NAV: readonly NavGroup[] = [
       { route: "reports", key: "impact", icon: "chart" },
       { route: "transparency", key: "transparency", icon: "doc" },
       { route: "news", key: "news", icon: "news" },
+      { route: "stories", key: "stories", icon: "play" },
     ],
   },
-  { key: "stories", route: "stories" },
   { key: "blog", route: "blog" },
   { key: "partners", route: "partner" },
   { key: "contact", route: "contact" },
@@ -118,7 +118,7 @@ const ACTIVE_OF: Partial<Record<MinbarRoute, NavKey>> = {
   reports: "impact",
   transparency: "impact",
   news: "impact",
-  stories: "stories",
+  stories: "impact",
   blog: "blog",
   article: "blog",
   partner: "partners",
@@ -129,7 +129,7 @@ const ACTIVE_OF: Partial<Record<MinbarRoute, NavKey>> = {
 const DRAWER: ReadonlyArray<readonly [MinbarRoute, string]> = [
   ["about", "about"],
   ["programs", "programs"],
-  ["projects", "projects"],
+  ["projects", "allProjects"],
   ["news", "allNews"],
   ["reports", "impact"],
   ["stories", "ourStories"],

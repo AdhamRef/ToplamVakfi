@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { miaPath } from "@/lib/minbar/routes";
@@ -19,7 +20,15 @@ import InnerBanner from "@/components/minbar/about/InnerBanner";
 
 const PLAY = <path d="M8 5.5v13l10.5-6.5z" />;
 
-export default function StoriesPage({ project }: { project: { slug: string; image: string | null } | null }) {
+export default function StoriesPage({
+  project,
+  video,
+}: {
+  project: { slug: string; image: string | null } | null;
+  /** The video box: a YouTube embed address and a cover, both from the dashboard. */
+  video?: { embed: string | null; cover: string | null };
+}) {
+  const [playing, setPlaying] = useState(false);
   const locale = useLocale();
   const t = useTranslations("tvStories");
   const tAbout = useTranslations("about");
@@ -48,20 +57,47 @@ export default function StoriesPage({ project }: { project: { slug: string; imag
                 {t("youtubeCta")}
               </a>
             </div>
-            <a
-              className="fd-sr-video"
-              href={youtube}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t("videoLabel")}
-              style={{ backgroundImage: "url('/toplum/hero-bg-800.webp')" }}
-            >
-              <span className="fd-sr-play" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  {PLAY}
-                </svg>
-              </span>
-            </a>
+            {video?.embed && playing ? (
+              /* The video plays inside the box; the channel button stays above. */
+              <div className="fd-sr-video fd-sr-video--playing">
+                <iframe
+                  src={video.embed}
+                  title={t("videoLabel")}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+            ) : video?.embed ? (
+              <button
+                type="button"
+                className="fd-sr-video"
+                onClick={() => setPlaying(true)}
+                aria-label={t("videoLabel")}
+                style={{ backgroundImage: video.cover ? cssImage(video.cover, 1000) : "url('/toplum/hero-bg-800.webp')" }}
+              >
+                <span className="fd-sr-play" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor">
+                    {PLAY}
+                  </svg>
+                </span>
+              </button>
+            ) : (
+              <a
+                className="fd-sr-video"
+                href={youtube}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={t("videoLabel")}
+                style={{ backgroundImage: video?.cover ? cssImage(video.cover, 1000) : "url('/toplum/hero-bg-800.webp')" }}
+              >
+                <span className="fd-sr-play" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor">
+                    {PLAY}
+                  </svg>
+                </span>
+              </a>
+            )}
           </article>
 
           <section className="fd-sec" aria-labelledby="fd-sr-projects">
